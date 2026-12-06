@@ -12,12 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         config:
-        - target: win
-        - target: macm1
-        - target: macintel
-        - target: ios
-        - target: android32
-        - target: android64
+          - target: win
+          - target: macm1
+          - target: macintel
+          - target: ios
+          - target: android32
+          - target: android64
 
     name: Build ${{ matrix.config.target }}
     runs-on: ubuntu-latest
@@ -29,6 +29,14 @@ jobs:
         with:
           target: ${{ matrix.config.target }}
           upload: true
+
+      - name: Upload geode artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geode-${{ matrix.config.target }}
+          path: "**/*.geode"
+          if-no-files-found: ignore
 
   merge:
     name: Merge
