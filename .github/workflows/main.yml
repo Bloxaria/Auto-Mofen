@@ -16,7 +16,8 @@ jobs:
 
       - uses: geode-sdk/build-geode-mod@main
         with:
-          target: android64
+          platform: android64
+          upload: true
 
       - name: Upload geode file
         if: always()
@@ -24,4 +25,4 @@ jobs:
         with:
           name: hxnaksoo.auto-mofen-android64
           path: build/hxnaksoo.auto-mofen.geode
-          if-no-files-found: warn
+          if-no-files-found: ignore
