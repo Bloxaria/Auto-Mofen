@@ -18,9 +18,16 @@ jobs:
         with:
           target: android64
 
-      - name: Upload geode file
+      - name: Find and upload geode file
+        if: always()
+        run: |
+          find . -name "*.geode" -print
+        id: find_geode
+
+      - name: Upload artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hxnaksoo.auto-mofen-android64
-          path: build/hxnaksoo.auto-mofen.geode
+          path: "**/*.geode"
+          if-no-files-found: warn
