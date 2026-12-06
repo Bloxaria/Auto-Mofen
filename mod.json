@@ -8,7 +8,7 @@
 	},
 	"id": "hxnaksoo.auto-mofen",
 	"name": "Auto Mofen",
-	"version": [1, 0, 0],
+	"version": "1.0.0",
 	"developer": "hxnaksoo",
 	"description": "auto deafen for mobile",
 	"dependencies": {
