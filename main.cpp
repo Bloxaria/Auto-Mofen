@@ -7,118 +7,150 @@
     #include <winsock2.h>
     #include <ws2tcpip.h>
     #pragma comment(lib, "ws2_32.lib")
+    using SocketHandle = SOCKET;
+    static constexpr SocketHandle INVALID_SOCKET_HANDLE = INVALID_SOCKET;
 #else
-    #include <sys/socket.h>
     #include <arpa/inet.h>
+    #include <sys/socket.h>
+    #include <sys/time.h>
     #include <unistd.h>
-    #include <fcntl.h>
-    #include <sys/select.h>
+    using SocketHandle = int;
+    static constexpr SocketHandle INVALID_SOCKET_HANDLE = -1;
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <thread>
-#include <atomic>
-#include <cmath>
-#include <cstring>
 
 using namespace geode::prelude;
 
-// ============================================================================
-// État global d'Auto Mofen
-// ============================================================================
 namespace AutoMofenState {
     inline bool enabled = false;
     inline double targetPercent = 50.0;
     inline std::string targetPercentText = "50";
-    inline std::string pcIpAddress = "192.168.1.100";
-    inline int pcPort = 27845;
     inline bool triggeredThisAttempt = false;
-    inline std::atomic<bool> isSendingSignal{false};
 }
 
-// ============================================================================
-// Envoi du signal Auto Deafen vers le PC via socket TCP
-// ============================================================================
-static void sendAutoDeafenSignalToPC(double reachedPercent) {
-    if (AutoMofenState::isSendingSignal.exchange(true)) {
-        return;
+namespace {
+    constexpr char const* BRIDGE_HOST = "127.0.0.1";
+    constexpr unsigned short BRIDGE_PORT = 27845;
+
+    void closeSocket(SocketHandle sock) {
+#ifdef _WIN32
+        closesocket(sock);
+#else
+        close(sock);
+#endif
     }
 
-    std::string ip = AutoMofenState::pcIpAddress;
-    int port = AutoMofenState::pcPort;
-
-    std::thread([ip, port, reachedPercent]() {
+    bool withBridge(std::string const& command, std::string* response = nullptr) {
 #ifdef _WIN32
-        WSADATA wsaData;
-        if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-            AutoMofenState::isSendingSignal.store(false);
-            return;
+        WSADATA data{};
+        if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return false;
+#endif
+
+        auto sock = socket(AF_INET, SOCK_STREAM, 0);
+        if (sock == INVALID_SOCKET_HANDLE) {
+#ifdef _WIN32
+            WSACleanup();
+#endif
+            return false;
         }
-#endif
 
-        int sock = static_cast<int>(socket(AF_INET, SOCK_STREAM, 0));
-        if (sock >= 0) {
-            sockaddr_in serverAddr{};
-            serverAddr.sin_family = AF_INET;
-            serverAddr.sin_port = htons(static_cast<uint16_t>(port));
-
-            if (inet_pton(AF_INET, ip.c_str(), &serverAddr.sin_addr) > 0) {
 #ifdef _WIN32
-                u_long mode = 1;
-                ioctlsocket(sock, FIONBIO, &mode);
+        DWORD timeoutMs = 800;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<char const*>(&timeoutMs), sizeof(timeoutMs));
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<char const*>(&timeoutMs), sizeof(timeoutMs));
 #else
-                int flags = fcntl(sock, F_GETFL, 0);
-                fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+        timeval timeout{0, 800000};
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 #endif
 
-                connect(sock, reinterpret_cast<sockaddr*>(&serverAddr), sizeof(serverAddr));
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(BRIDGE_PORT);
+        bool ok = inet_pton(AF_INET, BRIDGE_HOST, &address.sin_addr) == 1 &&
+            connect(sock, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0;
 
-                fd_set writeSet;
-                FD_ZERO(&writeSet);
-                FD_SET(sock, &writeSet);
-
-                timeval timeout{};
-                timeout.tv_sec = 2;
-                timeout.tv_usec = 0;
-
-                if (select(sock + 1, nullptr, &writeSet, nullptr, &timeout) > 0) {
-                    int soError = 0;
-                    socklen_t len = sizeof(soError);
-                    getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&soError), &len);
-
-                    if (soError == 0) {
+        if (ok) {
+            auto payload = command + "\n";
 #ifdef _WIN32
-                        u_long blockingMode = 0;
-                        ioctlsocket(sock, FIONBIO, &blockingMode);
+            ok = send(sock, payload.c_str(), static_cast<int>(payload.size()), 0) == static_cast<int>(payload.size());
 #else
-                        int curFlags = fcntl(sock, F_GETFL, 0);
-                        fcntl(sock, F_SETFL, curFlags & ~O_NONBLOCK);
+            ok = send(sock, payload.c_str(), payload.size(), 0) == static_cast<ssize_t>(payload.size());
 #endif
-                        std::string payload = "AUTO_DEAFEN_TRIGGER:" + std::to_string(reachedPercent) + "\n";
-                        send(sock, payload.c_str(), static_cast<int>(payload.size()), 0);
-                    }
+            if (ok && response) {
+                char buffer[64]{};
+#ifdef _WIN32
+                int count = recv(sock, buffer, sizeof(buffer) - 1, 0);
+#else
+                auto count = recv(sock, buffer, sizeof(buffer) - 1, 0);
+#endif
+                ok = count > 0;
+                if (ok) *response = std::string(buffer, static_cast<size_t>(count));
+            }
+        }
+
+        closeSocket(sock);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+        return ok;
+    }
+
+    bool bridgeAvailable() {
+        std::string response;
+        return withBridge("PING", &response) && response.find("READY") != std::string::npos;
+    }
+
+    void sendBridgeCommand(char const* command) {
+        std::string ownedCommand(command);
+        std::thread([ownedCommand = std::move(ownedCommand)] {
+            withBridge(ownedCommand);
+        }).detach();
+    }
+
+    bool parsePercent(std::string text, double& value) {
+        if (text.empty()) return false;
+        std::replace(text.begin(), text.end(), ',', '.');
+        try {
+            size_t length = 0;
+            value = std::stod(text, &length);
+            return length == text.size() && std::isfinite(value);
+        } catch (...) {
+            return false;
+        }
+    }
+
+    void showSetupInstructions() {
+        constexpr char const* adbCommand = "adb reverse tcp:27845 tcp:27845";
+        auto popup = FLAlertLayer::create(
+            "Auto Mofen — configuration requise",
+            "Le compagnon PC n'est pas joignable. Suis ces étapes :\n\n"
+            "1. Installe Python 3 et Android Platform Tools (ADB) sur le PC.\n"
+            "2. Dans Discord PC, configure un raccourci global Toggle Deafen : Ctrl gauche + Maj + D.\n"
+            "3. Sur la tablette, active Options développeur puis Débogage USB, branche-la au PC et accepte l'autorisation.\n"
+            "4. Sur le PC, dans le dossier du mod, lance :\n"
+            "python -m pip install pynput\n"
+            "python companion/discord_deafen_bridge.py\n"
+            "5. Dans un terminal PC, lance la commande ADB à copier ci-dessous.\n"
+            "6. Garde Discord et le compagnon ouverts, puis rouvre ce menu.\n\n"
+            "Le mod peut vérifier le compagnon, mais ne peut pas vérifier le raccourci Discord. Teste-le avant de jouer.",
+            "Copier commande ADB",
+            "Fermer",
+            [adbCommand](FLAlertLayer*, bool closePressed) {
+                if (!closePressed) {
+                    clipboard::write(adbCommand);
+                    Notification::create("Commande ADB copiée", NotificationIcon::Info)->show();
                 }
             }
-
-#ifdef _WIN32
-            closesocket(sock);
-            WSACleanup();
-#else
-            close(sock);
-#endif
-        } else {
-#ifdef _WIN32
-            WSACleanup();
-#endif
-        }
-
-        AutoMofenState::isSendingSignal.store(false);
-    }).detach();
+        );
+        if (popup) popup->show();
+    }
 }
 
-// ============================================================================
-// Popup personnalisé FLAlertLayer : "Auto Mofen" (fond rouge)
-// ============================================================================
 class AutoMofenPopup : public FLAlertLayer {
 protected:
     TextInput* m_percentInput = nullptr;
@@ -126,56 +158,43 @@ protected:
     CCLabelBMFont* m_stateLabel = nullptr;
 
     bool init() {
-        if (!FLAlertLayer::init(180)) {
-            return false;
-        }
+        if (!FLAlertLayer::init(180)) return false;
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-        const float popupWidth = 340.0f;
-        const float popupHeight = 230.0f;
-        const CCPoint center = winSize / 2.0f;
+        constexpr float popupWidth = 340.0f;
+        constexpr float popupHeight = 230.0f;
+        auto center = winSize / 2.0f;
 
-        // Fond principal rouge (CCScale9Sprite)
-        auto redBackground = CCScale9Sprite::create("GJ_square05.png");
-        redBackground->setContentSize({popupWidth, popupHeight});
-        redBackground->setPosition(center);
-        redBackground->setColor({185, 22, 22});
-        m_mainLayer->addChild(redBackground);
+        auto background = CCScale9Sprite::create("GJ_square05.png");
+        background->setContentSize({popupWidth, popupHeight});
+        background->setPosition(center);
+        background->setColor({185, 22, 22});
+        m_mainLayer->addChild(background);
 
-        // Bordure rouge foncé supplémentaire pour un rendu net
-        auto innerPanel = CCScale9Sprite::create("square02b_001.png");
-        innerPanel->setContentSize({popupWidth - 26.0f, popupHeight - 66.0f});
-        innerPanel->setPosition({center.x, center.y - 6.0f});
-        innerPanel->setColor({110, 10, 10});
-        innerPanel->setOpacity(170);
-        m_mainLayer->addChild(innerPanel);
+        auto panel = CCScale9Sprite::create("square02b_001.png");
+        panel->setContentSize({popupWidth - 26.0f, popupHeight - 66.0f});
+        panel->setPosition({center.x, center.y - 6.0f});
+        panel->setColor({110, 10, 10});
+        panel->setOpacity(170);
+        m_mainLayer->addChild(panel);
 
-        // Titre "Auto Mofen"
-        auto titleLabel = CCLabelBMFont::create("Auto Mofen", "goldFont.fnt");
-        titleLabel->setScale(0.85f);
-        titleLabel->setPosition({center.x, center.y + popupHeight / 2.0f - 22.0f});
-        m_mainLayer->addChild(titleLabel);
+        auto title = CCLabelBMFont::create("Auto Mofen", "goldFont.fnt");
+        title->setScale(0.85f);
+        title->setPosition({center.x, center.y + popupHeight / 2.0f - 22.0f});
+        m_mainLayer->addChild(title);
 
-        // Menu interactif interne
         m_buttonMenu = CCMenu::create();
         m_buttonMenu->setPosition({0.0f, 0.0f});
         m_mainLayer->addChild(m_buttonMenu);
 
-        // Bouton fermer (croix rouge en haut à gauche)
-        auto closeSpr = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
-        closeSpr->setScale(0.8f);
-        auto closeBtn = CCMenuItemSpriteExtra::create(
-            closeSpr,
-            this,
-            menu_selector(AutoMofenPopup::onClosePopup)
+        auto closeSprite = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
+        closeSprite->setScale(0.8f);
+        auto closeButton = CCMenuItemSpriteExtra::create(
+            closeSprite, this, menu_selector(AutoMofenPopup::onClosePopup)
         );
-        closeBtn->setPosition({
-            center.x - popupWidth / 2.0f + 8.0f,
-            center.y + popupHeight / 2.0f - 8.0f
-        });
-        m_buttonMenu->addChild(closeBtn);
+        closeButton->setPosition({center.x - popupWidth / 2.0f + 8.0f, center.y + popupHeight / 2.0f - 8.0f});
+        m_buttonMenu->addChild(closeButton);
 
-        // Ligne 1 : Label + Champ numérique (valeur par défaut "50", décimales supportées)
         auto percentPrompt = CCLabelBMFont::create("Deafen at (%):", "bigFont.fnt");
         percentPrompt->setScale(0.45f);
         percentPrompt->setAnchorPoint({0.0f, 0.5f});
@@ -183,24 +202,20 @@ protected:
         m_mainLayer->addChild(percentPrompt);
 
         m_percentInput = TextInput::create(115.0f, "50", "bigFont.fnt");
-        m_percentInput->setCommonFilter(CommonFilter::Float);
+        m_percentInput->setFilter("0123456789,");
+        m_percentInput->setNumericMode(true);
         m_percentInput->setMaxCharCount(10);
         m_percentInput->setString(AutoMofenState::targetPercentText);
         m_percentInput->setPosition({center.x + 72.0f, center.y + 42.0f});
-        m_percentInput->setCallback([this](std::string const& text) {
-            AutoMofenState::targetPercentText = text.empty() ? "50" : text;
-            try {
-                double parsed = std::stod(AutoMofenState::targetPercentText);
-                if (parsed < 0.0) parsed = 0.0;
-                if (parsed > 100.0) parsed = 100.0;
-                AutoMofenState::targetPercent = parsed;
-            } catch (...) {
-                AutoMofenState::targetPercent = 50.0;
+        m_percentInput->setCallback([](std::string const& text) {
+            AutoMofenState::targetPercentText = text;
+            double parsed = 50.0;
+            if (parsePercent(text, parsed)) {
+                AutoMofenState::targetPercent = std::clamp(parsed, 0.0, 100.0);
             }
         });
         m_mainLayer->addChild(m_percentInput);
 
-        // Ligne 2 : Case à cocher (toggle) + indicateur "(off)" / "(on)"
         auto toggleLabel = CCLabelBMFont::create("Auto Deafen:", "bigFont.fnt");
         toggleLabel->setScale(0.45f);
         toggleLabel->setAnchorPoint({0.0f, 0.5f});
@@ -211,66 +226,60 @@ protected:
         auto onSprite = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
         offSprite->setScale(0.8f);
         onSprite->setScale(0.8f);
-
         m_toggleSwitch = CCMenuItemToggler::create(
-            offSprite,
-            onSprite,
-            this,
-            menu_selector(AutoMofenPopup::onToggleState)
+            offSprite, onSprite, this, menu_selector(AutoMofenPopup::onToggleState)
         );
         m_toggleSwitch->toggle(AutoMofenState::enabled);
         m_toggleSwitch->setPosition({center.x + 38.0f, center.y - 4.0f});
         m_buttonMenu->addChild(m_toggleSwitch);
 
+        bool connected = bridgeAvailable();
         m_stateLabel = CCLabelBMFont::create(
-            AutoMofenState::enabled ? "(on)" : "(off)",
-            "bigFont.fnt"
+            connected ? "PC bridge: READY" : "PC bridge: MISSING", "bigFont.fnt"
         );
-        m_stateLabel->setScale(0.45f);
-        m_stateLabel->setColor(
-            AutoMofenState::enabled ? ccColor3B{120, 255, 120} : ccColor3B{255, 190, 190}
-        );
-        m_stateLabel->setAnchorPoint({0.0f, 0.5f});
-        m_stateLabel->setPosition({center.x + 62.0f, center.y - 4.0f});
+        m_stateLabel->setScale(0.36f);
+        m_stateLabel->setColor(connected ? ccColor3B{120, 255, 120} : ccColor3B{255, 190, 190});
+        m_stateLabel->setPosition({center.x + 91.0f, center.y - 4.0f});
         m_mainLayer->addChild(m_stateLabel);
 
-        // Ligne 3 : Message obligatoire de connexion PC
-        auto pcWarningLabel = CCLabelBMFont::create(
-            "Your mobile phone needs to be connected to a PC.",
-            "chatFont.fnt"
+        auto setupSprite = ButtonSprite::create("Setup / Copy ADB", "goldFont.fnt", "GJ_button_06.png", 0.55f);
+        auto setupButton = CCMenuItemSpriteExtra::create(
+            setupSprite, this, menu_selector(AutoMofenPopup::onSetup)
         );
-        pcWarningLabel->setScale(0.62f);
-        pcWarningLabel->setColor({255, 235, 150});
-        pcWarningLabel->setPosition({center.x, center.y - 48.0f});
-        m_mainLayer->addChild(pcWarningLabel);
+        setupButton->setPosition({center.x, center.y - 48.0f});
+        m_buttonMenu->addChild(setupButton);
 
-        // Bouton OK en bas pour sauvegarder et fermer
-        auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_06.png", 0.8f);
-        auto okBtn = CCMenuItemSpriteExtra::create(
-            okSpr,
-            this,
-            menu_selector(AutoMofenPopup::onClosePopup)
+        auto okSprite = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_06.png", 0.8f);
+        auto okButton = CCMenuItemSpriteExtra::create(
+            okSprite, this, menu_selector(AutoMofenPopup::onClosePopup)
         );
-        okBtn->setPosition({center.x, center.y - popupHeight / 2.0f + 22.0f});
-        m_buttonMenu->addChild(okBtn);
+        okButton->setPosition({center.x, center.y - popupHeight / 2.0f + 22.0f});
+        m_buttonMenu->addChild(okButton);
 
         this->setKeypadEnabled(true);
         this->setTouchEnabled(true);
-
         return true;
     }
 
-    void onToggleState(CCObject* sender) {
-        AutoMofenState::enabled = !AutoMofenState::enabled;
-        if (m_stateLabel) {
-            m_stateLabel->setString(AutoMofenState::enabled ? "(on)" : "(off)");
-            m_stateLabel->setColor(
-                AutoMofenState::enabled ? ccColor3B{120, 255, 120} : ccColor3B{255, 190, 190}
-            );
+    void onToggleState(CCObject*) {
+        bool requested = !AutoMofenState::enabled;
+        if (requested && !bridgeAvailable()) {
+            AutoMofenState::enabled = false;
+            if (m_toggleSwitch) m_toggleSwitch->toggle(false);
+            showSetupInstructions();
+            return;
         }
+
+        AutoMofenState::enabled = requested;
+        AutoMofenState::triggeredThisAttempt = false;
+        if (!requested) sendBridgeCommand("DEAFEN_OFF");
     }
 
-    void onClosePopup(CCObject* sender) {
+    void onSetup(CCObject*) {
+        showSetupInstructions();
+    }
+
+    void onClosePopup(CCObject*) {
         this->keyBackClicked();
     }
 
@@ -290,38 +299,29 @@ public:
     }
 };
 
-// ============================================================================
-// Bouton dans le menu Pause pour ouvrir Auto Mofen
-// ============================================================================
 class $modify(AutoMofenPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-
-        auto btnSprite = ButtonSprite::create("Auto Mofen", "goldFont.fnt", "GJ_button_06.png", 0.65f);
-        auto openBtn = CCMenuItemSpriteExtra::create(
-            btnSprite,
-            this,
-            menu_selector(AutoMofenPauseLayer::onOpenAutoMofen)
+        auto size = CCDirector::sharedDirector()->getWinSize();
+        auto sprite = ButtonSprite::create("Auto Mofen", "goldFont.fnt", "GJ_button_06.png", 0.65f);
+        auto button = CCMenuItemSpriteExtra::create(
+            sprite, this, menu_selector(AutoMofenPauseLayer::onOpenAutoMofen)
         );
-
         auto menu = CCMenu::create();
-        menu->setPosition({winSize.width - 75.0f, 32.0f});
-        menu->addChild(openBtn);
+        menu->setPosition({size.width - 75.0f, 32.0f});
+        menu->addChild(button);
         this->addChild(menu, 10);
     }
 
-    void onOpenAutoMofen(CCObject* sender) {
-        if (auto popup = AutoMofenPopup::create()) {
+    void onOpenAutoMofen(CCObject*) {
+        auto popup = AutoMofenPopup::create();
+        if (popup) {
             popup->show();
+            if (!bridgeAvailable()) showSetupInstructions();
         }
     }
 };
 
-// ============================================================================
-// Hook PlayLayer : détection précise du pourcentage décimal (ex: 9.193)
-// ============================================================================
 class $modify(AutoMofenPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
         AutoMofenState::triggeredThisAttempt = false;
@@ -329,32 +329,32 @@ class $modify(AutoMofenPlayLayer, PlayLayer) {
     }
 
     void resetLevel() {
+        sendBridgeCommand("DEAFEN_OFF");
         AutoMofenState::triggeredThisAttempt = false;
         PlayLayer::resetLevel();
     }
 
+    void destroyPlayer(PlayerObject* player, GameObject* cause) {
+        PlayLayer::destroyPlayer(player, cause);
+        if (player == m_player1) sendBridgeCommand("DEAFEN_OFF");
+    }
+
+    void levelComplete() {
+        sendBridgeCommand("DEAFEN_OFF");
+        PlayLayer::levelComplete();
+    }
+
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
+        if (!AutoMofenState::enabled || AutoMofenState::triggeredThisAttempt) return;
+        if (!m_player1 || m_levelLength <= 0.0f) return;
 
-        if (!AutoMofenState::enabled || AutoMofenState::triggeredThisAttempt) {
-            return;
-        }
-
-        if (!m_player1 || m_levelLength <= 0.0f) {
-            return;
-        }
-
-        // Calcul haute précision du pourcentage (supporte 3+ décimales comme 9.193)
         double currentX = static_cast<double>(m_player1->getPositionX());
-        double totalLen = static_cast<double>(m_levelLength);
-        double exactPercent = (currentX / totalLen) * 100.0;
-
-        if (exactPercent < 0.0) exactPercent = 0.0;
-        if (exactPercent > 100.0) exactPercent = 100.0;
-
-        if (exactPercent >= AutoMofenState::targetPercent) {
+        double length = static_cast<double>(m_levelLength);
+        double percent = std::clamp(currentX / length * 100.0, 0.0, 100.0);
+        if (percent >= AutoMofenState::targetPercent) {
             AutoMofenState::triggeredThisAttempt = true;
-            sendAutoDeafenSignalToPC(exactPercent);
+            sendBridgeCommand("DEAFEN_ON");
         }
     }
 };
