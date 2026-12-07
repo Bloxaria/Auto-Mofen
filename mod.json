@@ -1,17 +1,14 @@
 {
 	"geode": "5.11.2",
 	"gd": {
-		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
+		"win": "2.2081",
+		"android": "2.2081",
+		"mac": "2.2081",
+		"ios": "2.2081"
 	},
 	"id": "hxnaksoo.auto-mofen",
 	"name": "Auto Mofen",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "Description courte du mod.",
-	"dependencies": {
-		"geode.node-ids": ">=v1.23.3"
-	}
+	"description": "Description courte du mod."
 }
