@@ -1,17 +1,17 @@
 {
-	"geode": "6.1.0",
+	"geode": "5.11.2",
 	"gd": {
-		"win": "2.2091",
-		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
+		"win": "*",
+		"android": "*",
+		"mac": "*",
+		"ios": "*"
 	},
 	"id": "hxnaksoo.auto-mofen",
 	"name": "Auto Mofen",
-	"version": "1.0.0",
+	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "auto deafen for mobile",
+	"description": "parameter change",
 	"dependencies": {
-		"geode.node-ids": ">=v1.23.3"
+		"geode.node-ids": ">=v1.22.0"
 	}
 }
