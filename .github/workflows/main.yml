@@ -1,28 +1,31 @@
 name: Build Geode Mod
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - "**"
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
 
 jobs:
   build-android64:
-    name: Build Android64
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: geode-sdk/build-geode-mod@main
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          platform: android64
-          upload: true
+          submodules: recursive
 
-      - name: Upload geode file
-        if: always()
+      - name: Build Geode Mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          target: Android64
+          configure-args: '-DFMT_ENFORCE_COMPILE_STRING=0 -DCMAKE_CXX_FLAGS="-DFMT_STRING(s)=(s)"'
+
+      - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
         with:
-          name: hxnaksoo.auto-mofen-android64
-          path: build/hxnaksoo.auto-mofen.geode
-          if-no-files-found: ignore
+          name: geode-mod-android64
+          path: "**/*.geode"
+          if-no-files-found: warn
