@@ -79,6 +79,15 @@ namespace {
         return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
     }
 
+    GJGameLevel* resolveCurrentLevel() {
+        if (auto playLayer = PlayLayer::get()) {
+            if (playLayer->m_level) {
+                return playLayer->m_level;
+            }
+        }
+        return nullptr;
+    }
+
     CCSprite* createVerifiedSpriteFrame(char const* name) {
         if (!name || !*name) return nullptr;
         auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
@@ -103,10 +112,38 @@ namespace {
         return nullptr;
     }
 
+    bool isDemonLevel(GJGameLevel* level) {
+        if (!level) return false;
+        if (level->m_demon > 0) return true;
+        int diffVal = static_cast<int>(level->m_difficulty);
+        return diffVal >= 6;
+    }
+
+    int resolveDemonDifficulty(GJGameLevel* level) {
+        if (!level) return 3;
+        int d = level->m_demonDifficulty;
+        if (d >= 1 && d <= 5) return d;
+        return 3;
+    }
+
+    int resolveNormalDifficultyIndex(GJGameLevel* level) {
+        if (!level) return 3;
+        int raw = static_cast<int>(level->m_difficulty);
+        if (raw >= 1 && raw <= 5) return raw;
+        switch (level->m_difficulty) {
+            case GJDifficulty::Easy: return 1;
+            case GJDifficulty::Normal: return 2;
+            case GJDifficulty::Hard: return 3;
+            case GJDifficulty::Harder: return 4;
+            case GJDifficulty::Insane: return 5;
+            default: return 3;
+        }
+    }
+
     std::string getDifficultyLabel(GJGameLevel* level) {
-        if (!level) return "DEMON";
-        if (level->m_demon > 0) {
-            switch (level->m_demonDifficulty) {
+        if (!level) return "HARD";
+        if (isDemonLevel(level)) {
+            switch (resolveDemonDifficulty(level)) {
                 case 1: return "EASY\nDEMON";
                 case 2: return "MEDIUM\nDEMON";
                 case 3: return "HARD\nDEMON";
@@ -115,27 +152,26 @@ namespace {
                 default: return "DEMON";
             }
         }
-        switch (level->m_difficulty) {
-            case GJDifficulty::Easy: return "EASY";
-            case GJDifficulty::Normal: return "NORMAL";
-            case GJDifficulty::Hard: return "HARD";
-            case GJDifficulty::Harder: return "HARDER";
-            case GJDifficulty::Insane: return "INSANE";
-            default: return "";
+        switch (resolveNormalDifficultyIndex(level)) {
+            case 1: return "EASY";
+            case 2: return "NORMAL";
+            case 3: return "HARD";
+            case 4: return "HARDER";
+            case 5: return "INSANE";
+            default: return "HARD";
         }
     }
 
     CCNode* createDifficultyVisual(GJGameLevel* level) {
-        if (!level || level->m_demon > 0) {
-            int demonDiff = level ? level->m_demonDifficulty : 3;
+        if (isDemonLevel(level)) {
+            int demonDiff = resolveDemonDifficulty(level);
             switch (demonDiff) {
                 case 1:
                     if (auto s = firstFrame({
                         "diffIcon_demon_easy_btn_001.png",
                         "demon_easy_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -146,8 +182,7 @@ namespace {
                         "diffIcon_demon_medium_btn_001.png",
                         "demon_medium_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -158,8 +193,7 @@ namespace {
                         "diffIcon_demon_hard_btn_001.png",
                         "demon_hard_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -170,8 +204,7 @@ namespace {
                         "diffIcon_demon_insane_btn_001.png",
                         "demon_insane_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -182,8 +215,7 @@ namespace {
                         "diffIcon_demon_extreme_btn_001.png",
                         "demon_extreme_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -192,43 +224,41 @@ namespace {
                 default:
                     if (auto s = firstFrame({
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_demon_hard_btn_001.png",
-                        "diffIcon_06_btn_001.png",
-                        "diffIcon_00_btn_001.png"
+                        "diffIcon_06_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
             }
-            return CCNode::create();
         }
 
-        int idx = 0;
-        if (level) {
-            switch (level->m_difficulty) {
-                case GJDifficulty::Easy: idx = 1; break;
-                case GJDifficulty::Normal: idx = 2; break;
-                case GJDifficulty::Hard: idx = 3; break;
-                case GJDifficulty::Harder: idx = 4; break;
-                case GJDifficulty::Insane: idx = 5; break;
-                default: idx = 0; break;
-            }
-        }
-
+        int idx = resolveNormalDifficultyIndex(level);
         std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", idx);
         if (auto s = createVerifiedSpriteFrame(f1.c_str())) {
             s->setScale(0.70f);
             return s;
         }
-        if (auto fallback = firstFrame({"diffIcon_00_btn_001.png"})) {
+        if (auto fallback = firstFrame({
+            "diffIcon_03_btn_001.png",
+            "diffIcon_02_btn_001.png",
+            "diffIcon_01_btn_001.png",
+            "diffIcon_00_btn_001.png"
+        })) {
             fallback->setScale(0.70f);
             return fallback;
         }
         return CCNode::create();
     }
 
-    CCSprite* createFlameEffectSprite(GJGameLevel*) {
+    CCSprite* createFlameEffectSprite(GJGameLevel* level) {
+        if (!level) return nullptr;
+        if (isDemonLevel(level)) {
+            return firstFrame({
+                "demon_flame_001.png",
+                "flame_001.png"
+            });
+        }
         return nullptr;
     }
 
@@ -271,8 +301,8 @@ namespace {
             yCursor -= (diffSub.find('\n') != std::string::npos) ? 18.f : 11.f;
         }
 
-        bool isPlatformer = level ? level->isPlatformer() : true;
-        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 10;
+        bool isPlatformer = level ? level->isPlatformer() : false;
+        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
 
         if (cfg.showStarsOrMoons && count > 0) {
             auto row = CCNode::create();
@@ -409,9 +439,7 @@ namespace {
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 saveConfirmedPosition(m_currentX, m_currentY);
-                if (auto playLayer = PlayLayer::get()) {
-                    refreshPauseWidget(getActivePauseLayer(), playLayer->m_level, getPlacementConfig());
-                }
+                refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
                 this->removeFromParent();
             });
 
@@ -512,9 +540,7 @@ namespace {
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
         if (scene->getChildByID("configure-position-overlay"_spr)) return;
-        auto playLayer = PlayLayer::get();
-        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        auto overlay = ConfigurePositionOverlay::create(level, getPlacementConfig());
+        auto overlay = ConfigurePositionOverlay::create(resolveCurrentLevel(), getPlacementConfig());
         if (overlay) {
             overlay->setID("configure-position-overlay"_spr);
             scene->addChild(overlay, 9999);
@@ -599,10 +625,7 @@ namespace {
 class $modify(CompactPauseHook, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
-        auto playLayer = PlayLayer::get();
-        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        refreshPauseWidget(this, level, getPlacementConfig());
+        refreshPauseWidget(this, resolveCurrentLevel(), getPlacementConfig());
     }
 };
 
@@ -610,9 +633,7 @@ $execute {
     (void)Mod::get()->registerCustomSettingType("configure-btn", &ConfigureButtonSettingV3::parse);
 
     auto refreshCurrentPause = []() {
-        auto playLayer = PlayLayer::get();
-        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        refreshPauseWidget(getActivePauseLayer(), level, getPlacementConfig());
+        refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
     };
 
     listenForSettingChanges<bool>("afficher-etoiles-lunes", [refreshCurrentPause](bool) {
