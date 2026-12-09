@@ -7,6 +7,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -258,7 +259,6 @@ namespace {
         pause->addChild(buildCompactInfoBlock(level, cfg), 30);
     }
 
-    // Ferme les popups Geode / Mod Settings ouverts par-dessus la scene avant d'afficher l'editeur
     void closeAllGeodePopups() {
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
@@ -337,11 +337,9 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            // Fond sombre derriere le menu pause reduit
             auto bg = CCLayerColor::create({12, 14, 24, 245}, winSize.width, winSize.height);
             this->addChild(bg, 0);
 
-            // Bande vide en haut pour les 3 boutons (OK, Recommencer, Croix)
             auto headerBg = CCLayerColor::create({22, 26, 42, 255}, winSize.width, kTopHeaderHeight);
             headerBg->setPosition({0.f, winSize.height - kTopHeaderHeight});
             this->addChild(headerBg, 20);
@@ -350,7 +348,6 @@ namespace {
             float scaledW = winSize.width * scale;
             float offsetX = (winSize.width - scaledW) * 0.5f;
 
-            // Soit on reutilise le PauseLayer ouvert (avec tous les autres mods), soit on en cree un d'apercu
             m_existingPause = getActivePauseLayer();
             if (m_existingPause) {
                 if (auto old = m_existingPause->getChildByID("compact-level-info"_spr)) {
@@ -373,7 +370,6 @@ namespace {
                 }
             }
 
-            // Conteneur calibre a l'echelle du PauseLayer pour que les coordonnees soient 100% identiques
             auto stageNode = CCNode::create();
             stageNode->setAnchorPoint({0.f, 0.f});
             stageNode->setScale(scale);
@@ -390,7 +386,6 @@ namespace {
             stageNode->addChild(m_previewWidget, 6);
             syncVisualPositions();
 
-            // Les 3 boutons dans l'espace vide en haut : OK | Bleu Recommencer | Croix X
             auto topBar = CCMenu::create();
             topBar->setPosition({0.f, 0.f});
             this->addChild(topBar, 25);
@@ -514,7 +509,6 @@ namespace {
         }
     }
 
-    // Parametre natif Geode v6 avec un vrai bouton "Configurer"
     class ConfigurerButtonSettingV3 : public SettingV3 {
     public:
         static Result<std::shared_ptr<SettingV3>> parse(
@@ -589,6 +583,14 @@ namespace {
         }
 
     public:
+        bool hasUncommittedChanges() const override {
+            return g_pendingState.hasPending;
+        }
+
+        bool hasNonDefaultValue() const override {
+            return g_pendingState.hasPending;
+        }
+
         static ConfigurerButtonSettingNodeV3* create(
             std::shared_ptr<ConfigurerButtonSettingV3> setting,
             float width
