@@ -1,34 +1,29 @@
 {
 	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2091",
 		"android": "2.2091",
-		"mac": "2.2091",
-		"ios": "2.2091"
+		"win": "2.2091",
+		"mac": "2.2091"
 	},
-	"id": "hxnaksoo.auto-mofen",
-	"name": "Pause Difficulty",
 	"version": "v1.0.0",
+	"id": "hxnaksoo.auto-mofen",
+	"name": "Auto Mofen",
 	"developer": "hxnaksoo",
-	"description": "Affiche la difficulté, les étoiles/lunes et le mode du niveau sur le menu pause avec position personnalisable.",
 	"settings": {
+		"configurer-position": {
+			"name": "Position du widget",
+			"description": "Ouvre le menu pour configurer la position du widget.",
+			"type": "custom:configure-btn"
+		},
 		"afficher-etoiles-lunes": {
-			"name": "Afficher etoiles / lunes",
-			"description": "Affiche le nombre d'étoiles ou de lunes du niveau sous la difficulté.",
+			"name": "Afficher étoiles / lunes",
 			"type": "bool",
 			"default": true
 		},
 		"afficher-mode-type": {
-			"name": "Afficher CLASSIC / PLAT.",
-			"description": "Affiche le type de niveau (CLASSIC ou PLAT.) sous les récompenses.",
+			"name": "Afficher le mode (PLAT. / CLASSIC)",
 			"type": "bool",
 			"default": true
-		},
-		"mode-deplacement": {
-			"name": "Mode deplacement",
-			"description": "Affiche le contour gris et les 3 boutons au-dessus du widget en pause pour le déplacer.",
-			"type": "bool",
-			"default": false
 		}
 	}
 }
