@@ -45,8 +45,8 @@ namespace {
         cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
         cfg.x = mod->getSavedValue<float>("pos_x", winSize.width - 22.f);
         cfg.y = mod->getSavedValue<float>("pos_y", winSize.height * 0.46f);
-        cfg.showStarsOrMoons = mod->getSettingValue<bool>("show-stars-moons");
-        cfg.showModeType = mod->getSettingValue<bool>("show-mode-type");
+        cfg.showStarsOrMoons = mod->getSettingValue<bool>("afficher-etoiles-lunes");
+        cfg.showModeType = mod->getSettingValue<bool>("afficher-mode-type");
 
         if (!cfg.initialized) {
             cfg.x = winSize.width - 22.f;
@@ -60,27 +60,60 @@ namespace {
         mod->setSavedValue("pos_initialized", true);
         mod->setSavedValue("pos_x", cfg.x);
         mod->setSavedValue("pos_y", cfg.y);
-        mod->setSettingValue("show-stars-moons", cfg.showStarsOrMoons);
-        mod->setSettingValue("show-mode-type", cfg.showModeType);
+        mod->setSettingValue("afficher-etoiles-lunes", cfg.showStarsOrMoons);
+        mod->setSettingValue("afficher-mode-type", cfg.showModeType);
     }
 
-    CCSprite* createDifficultyFaceSprite(GJGameLevel* level) {
+    CCSprite* firstValidSpriteFrame(std::initializer_list<const char*> frames) {
+        for (const char* name : frames) {
+            if (!name) continue;
+            if (auto spr = CCSprite::createWithSpriteFrameName(name)) {
+                return spr;
+            }
+        }
+        return nullptr;
+    }
+
+    CCSprite* createDifficultyImage(GJGameLevel* level) {
         if (!level) {
-            return CCSprite::createWithSpriteFrameName("diffIcon_00_btn_001.png");
+            return firstValidSpriteFrame({
+                "diffIcon_00_btn_001.png",
+                "difficulty_00_btn_001.png"
+            });
         }
 
         if (level->m_demon > 0) {
-            const char* frame = "diffIcon_demon_btn_001.png";
             switch (level->m_demonDifficulty) {
-                case 1: frame = "diffIcon_demon_easy_btn_001.png"; break;
-                case 2: frame = "diffIcon_demon_medium_btn_001.png"; break;
-                case 3: frame = "diffIcon_demon_hard_btn_001.png"; break;
-                case 4: frame = "diffIcon_demon_insane_btn_001.png"; break;
-                case 5: frame = "diffIcon_demon_extreme_btn_001.png"; break;
-                default: frame = "diffIcon_demon_btn_001.png"; break;
+                case 1:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_easy_btn_001.png",
+                        "diffIcon_demon_btn_001.png"
+                    });
+                case 2:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_medium_btn_001.png",
+                        "diffIcon_demon_btn_001.png"
+                    });
+                case 3:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_hard_btn_001.png",
+                        "diffIcon_demon_btn_001.png"
+                    });
+                case 4:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_insane_btn_001.png",
+                        "diffIcon_demon_btn_001.png"
+                    });
+                case 5:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_extreme_btn_001.png",
+                        "diffIcon_demon_btn_001.png"
+                    });
+                default:
+                    return firstValidSpriteFrame({
+                        "diffIcon_demon_btn_001.png"
+                    });
             }
-            if (auto spr = CCSprite::createWithSpriteFrameName(frame)) return spr;
-            return CCSprite::createWithSpriteFrameName("diffIcon_demon_btn_001.png");
         }
 
         int diffIdx = 0;
@@ -93,28 +126,55 @@ namespace {
             default: diffIdx = 0; break;
         }
 
-        std::string frameName = fmt::format("diffIcon_{:02d}_btn_001.png", diffIdx);
-        if (auto spr = CCSprite::createWithSpriteFrameName(frameName.c_str())) {
-            return spr;
-        }
-        return CCSprite::createWithSpriteFrameName("diffIcon_00_btn_001.png");
+        std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", diffIdx);
+        std::string f2 = fmt::format("difficulty_{:02d}_btn_001.png", diffIdx);
+        if (auto spr = CCSprite::createWithSpriteFrameName(f1.c_str())) return spr;
+        if (auto spr = CCSprite::createWithSpriteFrameName(f2.c_str())) return spr;
+        return firstValidSpriteFrame({"diffIcon_00_btn_001.png"});
     }
 
-    CCSprite* createFeatureEffectSprite(GJGameLevel* level) {
+    CCSprite* createRarityFlameSprite(GJGameLevel* level) {
         if (!level) return nullptr;
 
+        // Mythic / Legendary / Epic / Featured selon les propriétés du niveau
         int featured = level->m_featured;
         if (featured >= 3) {
-            if (auto s = CCSprite::createWithSpriteFrameName("mythicEffect_01.png")) return s;
-            if (auto s = CCSprite::createWithSpriteFrameName("legendaryEffect_01.png")) return s;
-            if (auto s = CCSprite::createWithSpriteFrameName("epicEffect_01.png")) return s;
-        } else if (featured == 2) {
-            if (auto s = CCSprite::createWithSpriteFrameName("legendaryEffect_01.png")) return s;
-            if (auto s = CCSprite::createWithSpriteFrameName("epicEffect_01.png")) return s;
-        } else if (featured == 1 || level->m_isEpic) {
-            if (auto s = CCSprite::createWithSpriteFrameName("epicEffect_01.png")) return s;
+            return firstValidSpriteFrame({
+                "mythicEffect_01.png",
+                "legendaryEffect_01.png",
+                "epicEffect_01.png",
+                "GJ_epicIcon_001.png"
+            });
+        }
+        if (featured == 2) {
+            return firstValidSpriteFrame({
+                "legendaryEffect_01.png",
+                "epicEffect_01.png",
+                "GJ_epicIcon_001.png"
+            });
+        }
+        if (featured == 1 || level->m_isEpic) {
+            return firstValidSpriteFrame({
+                "epicEffect_01.png",
+                "GJ_epicIcon_001.png"
+            });
         }
         return nullptr;
+    }
+
+    CCSprite* createStarOrMoonIcon(bool isPlatformer) {
+        if (isPlatformer) {
+            return firstValidSpriteFrame({
+                "GJ_moonsIcon_001.png",
+                "moon_small01_001.png",
+                "GJ_moon_001.png"
+            });
+        }
+        return firstValidSpriteFrame({
+            "GJ_starsIcon_001.png",
+            "star_small01_001.png",
+            "GJ_stars_001.png"
+        });
     }
 
     CCNode* buildLevelInfoWidget(GJGameLevel* level, PlacementConfig const& cfg) {
@@ -123,62 +183,53 @@ namespace {
         root->setAnchorPoint({1.f, 0.5f});
         root->setPosition({cfg.x, cfg.y});
 
-        float curY = 0.f;
+        // 1. Image de difficulté + flammes / effet de rareté autour si présent
+        auto diffGroup = CCNode::create();
+        diffGroup->setPosition({-28.f, 24.f});
 
-        auto diffNode = CCNode::create();
-        diffNode->setPosition({-28.f, 24.f});
-
-        if (auto effectSpr = createFeatureEffectSprite(level)) {
-            effectSpr->setScale(0.85f);
-            diffNode->addChild(effectSpr, -1);
+        if (auto flameSpr = createRarityFlameSprite(level)) {
+            flameSpr->setScale(0.9f);
+            diffGroup->addChild(flameSpr, -1);
         }
 
-        if (auto faceSpr = createDifficultyFaceSprite(level)) {
-            faceSpr->setScale(0.78f);
-            diffNode->addChild(faceSpr, 1);
+        if (auto faceSpr = createDifficultyImage(level)) {
+            faceSpr->setScale(0.8f);
+            diffGroup->addChild(faceSpr, 1);
         }
 
-        root->addChild(diffNode);
-        curY = -12.f;
+        root->addChild(diffGroup);
 
-        if (cfg.showStarsOrMoons) {
-            bool isPlatformer = level && level->isPlatformer();
-            int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
+        float curY = -12.f;
+        bool isPlatformer = level && level->isPlatformer();
 
-            auto rewardRow = CCNode::create();
-            rewardRow->setPosition({0.f, curY});
+        // 2. Chiffre + vraie image d'étoile ou de lune (sans '*')
+        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
+        if (cfg.showStarsOrMoons && count > 0) {
+            auto row = CCNode::create();
+            row->setPosition({0.f, curY});
 
-            auto countLbl = CCLabelBMFont::create(
-                fmt::format("{} {}", count, isPlatformer ? "moons" : "stars").c_str(),
+            auto numLbl = CCLabelBMFont::create(
+                fmt::format("{}", count).c_str(),
                 "bigFont.fnt"
             );
-            countLbl->setAnchorPoint({1.f, 0.5f});
-            countLbl->setScale(0.36f);
-            countLbl->setPosition({-20.f, 0.f});
-            rewardRow->addChild(countLbl);
+            numLbl->setAnchorPoint({1.f, 0.5f});
+            numLbl->setScale(0.38f);
+            numLbl->setPosition({-22.f, 0.f});
+            row->addChild(numLbl);
 
-            CCSprite* iconSpr = nullptr;
-            if (isPlatformer) {
-                iconSpr = CCSprite::createWithSpriteFrameName("GJ_moonsIcon_001.png");
-                if (!iconSpr) iconSpr = CCSprite::createWithSpriteFrameName("moon_small01_001.png");
-            } else {
-                iconSpr = CCSprite::createWithSpriteFrameName("GJ_starsIcon_001.png");
-                if (!iconSpr) iconSpr = CCSprite::createWithSpriteFrameName("star_small01_001.png");
-            }
-
-            if (iconSpr) {
+            if (auto iconSpr = createStarOrMoonIcon(isPlatformer)) {
                 iconSpr->setAnchorPoint({0.5f, 0.5f});
                 iconSpr->setScale(0.55f);
-                iconSpr->setPosition({-8.f, 0.f});
-                rewardRow->addChild(iconSpr);
+                iconSpr->setPosition({-9.f, 0.f});
+                row->addChild(iconSpr);
             }
 
-            root->addChild(rewardRow);
+            root->addChild(row);
             curY -= 16.f;
         }
 
+        // 3. CLASSIC ou PLATFORMER en dessous
         if (cfg.showModeType) {
-            bool isPlatformer = level && level->isPlatformer();
             auto modeLbl = CCLabelBMFont::create(
                 isPlatformer ? "PLATFORMER" : "CLASSIC",
                 "bigFont.fnt"
@@ -414,14 +465,14 @@ class $modify(CustomPauseInfoLayer, PauseLayer) {
 };
 
 $execute {
-    listenForSettingChanges<bool>("config-placement", [](bool enabled) {
+    listenForSettingChanges<bool>("deplacement-configurer", [](bool enabled) {
         if (enabled) {
-            Mod::get()->setSettingValue("config-placement", false);
+            Mod::get()->setSettingValue("deplacement-configurer", false);
             openPlacementEditorIfPossible();
         }
     });
 
-    listenForSettingChanges<bool>("show-stars-moons", [](bool) {
+    listenForSettingChanges<bool>("afficher-etoiles-lunes", [](bool) {
         if (auto pause = getActivePauseLayer()) {
             if (auto old = pause->getChildByID("level-info-widget"_spr)) {
                 old->removeFromParent();
@@ -432,7 +483,7 @@ $execute {
         }
     });
 
-    listenForSettingChanges<bool>("show-mode-type", [](bool) {
+    listenForSettingChanges<bool>("afficher-mode-type", [](bool) {
         if (auto pause = getActivePauseLayer()) {
             if (auto old = pause->getChildByID("level-info-widget"_spr)) {
                 old->removeFromParent();
