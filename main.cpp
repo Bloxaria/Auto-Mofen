@@ -81,29 +81,16 @@ namespace {
         return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
     }
 
-    bool isValidSprite(CCSprite* spr) {
-        if (!spr) return false;
-        auto size = spr->getContentSize();
-        if (size.width <= 1.f || size.height <= 1.f) {
-            return false;
-        }
-        if (auto tex = spr->getTexture()) {
-            auto texSize = tex->getContentSizeInPixels();
-            if (texSize.width <= 2.f || texSize.height <= 2.f) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    CCSprite* createValidFrameSprite(char const* name) {
+    CCSprite* createVerifiedSpriteFrame(char const* name) {
         if (!name || !*name) return nullptr;
         auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
-        if (!cache->spriteFrameByName(name)) {
+        if (!cache || !cache->spriteFrameByName(name)) {
             return nullptr;
         }
         auto spr = CCSprite::createWithSpriteFrameName(name);
-        if (!isValidSprite(spr)) {
+        if (!spr) return nullptr;
+        auto sz = spr->getContentSize();
+        if (sz.width <= 1.f || sz.height <= 1.f) {
             return nullptr;
         }
         return spr;
@@ -111,7 +98,7 @@ namespace {
 
     CCSprite* firstFrame(std::initializer_list<char const*> frames) {
         for (char const* name : frames) {
-            if (auto spr = createValidFrameSprite(name)) {
+            if (auto spr = createVerifiedSpriteFrame(name)) {
                 return spr;
             }
         }
@@ -145,42 +132,78 @@ namespace {
             int demonDiff = level ? level->m_demonDifficulty : 3;
             switch (demonDiff) {
                 case 1:
-                    if (auto s = firstFrame({"diffIcon_demon_easy_btn_001.png", "demon_easy_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_easy_btn_001.png",
+                        "demon_easy_001.png",
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
                 case 2:
-                    if (auto s = firstFrame({"diffIcon_demon_medium_btn_001.png", "demon_medium_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_medium_btn_001.png",
+                        "demon_medium_001.png",
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
                 case 3:
-                    if (auto s = firstFrame({"diffIcon_demon_hard_btn_001.png", "demon_hard_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_hard_btn_001.png",
+                        "demon_hard_001.png",
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
                 case 4:
-                    if (auto s = firstFrame({"diffIcon_demon_insane_btn_001.png", "demon_insane_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_insane_btn_001.png",
+                        "demon_insane_001.png",
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
                 case 5:
-                    if (auto s = firstFrame({"diffIcon_demon_extreme_btn_001.png", "demon_extreme_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_extreme_btn_001.png",
+                        "demon_extreme_001.png",
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
                 default:
-                    if (auto s = firstFrame({"diffIcon_demon_hard_btn_001.png", "demon_hard_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                    if (auto s = firstFrame({
+                        "diffIcon_demon_btn_001.png",
+                        "diffIcon_demon_hard_btn_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    })) {
                         s->setScale(0.70f);
                         return s;
                     }
                     break;
             }
+            return CCNode::create();
         }
 
         int idx = 0;
@@ -196,7 +219,7 @@ namespace {
         }
 
         std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", idx);
-        if (auto s = createValidFrameSprite(f1.c_str())) {
+        if (auto s = createVerifiedSpriteFrame(f1.c_str())) {
             s->setScale(0.70f);
             return s;
         }
