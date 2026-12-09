@@ -1,27 +1,34 @@
 {
 	"geode": "6.1.0",
 	"gd": {
-		"android": "2.2091"
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
 	},
 	"id": "hxnaksoo.auto-mofen",
-	"name": "pause difficulty",
+	"name": "Pause Difficulty",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "Affiche l'icone de difficulte avec flammes, etoiles/lunes et PLAT./CLASSIC de maniere compacte dans PauseLayer.",
+	"description": "Affiche la difficulté, les étoiles/lunes et le mode du niveau sur le menu pause avec position personnalisable.",
 	"settings": {
-		"deplacement-configurer": {
-			"type": "custom:configurer-btn",
-			"name": "Deplacement"
-		},
 		"afficher-etoiles-lunes": {
+			"name": "Afficher étoiles / lunes",
+			"description": "Affiche le nombre d'étoiles ou de lunes du niveau sous la difficulté.",
 			"type": "bool",
-			"name": "Afficher les etoiles/lunes du niveau",
 			"default": true
 		},
 		"afficher-mode-type": {
+			"name": "Afficher CLASSIC / PLAT.",
+			"description": "Affiche le type de niveau (CLASSIC ou PLAT.) sous les récompenses.",
 			"type": "bool",
-			"name": "Afficher si c'est un plateformer ou classic",
 			"default": true
+		},
+		"mode-deplacement": {
+			"name": "Mode déplacement",
+			"description": "Affiche le contour gris et les 3 boutons au-dessus du widget en pause pour le déplacer.",
+			"type": "bool",
+			"default": false
 		}
 	}
 }
