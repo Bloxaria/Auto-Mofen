@@ -1,5 +1,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <algorithm>
+#include <cmath>
+#include <string>
 
 using namespace geode::prelude;
 
@@ -101,10 +104,8 @@ class $modify(CustomPauseLayer, PauseLayer) {
 
         // Option 2 : Afficher le nombre d'etoiles / lunes
         if (showStarsMoons) {
-            auto countLabel = CCLabelBMFont::create(
-                fmt::format("{}", starsOrMoons).c_str(),
-                "bigFont.fnt"
-            );
+            std::string countStr = std::to_string(starsOrMoons);
+            auto countLabel = CCLabelBMFont::create(countStr.c_str(), "bigFont.fnt");
             countLabel->setScale(0.55f);
             countLabel->setPosition({ -10.f, currentY });
             container->addChild(countLabel, 3);
