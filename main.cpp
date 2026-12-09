@@ -526,10 +526,11 @@ namespace {
         static Result<std::shared_ptr<SettingV3>> parse(
             std::string const& key,
             std::string const& modID,
-            JsonExpectedValue& json
+            matjson::Value const& json
         ) {
             auto ret = std::make_shared<ConfigureButtonSettingV3>();
-            ret->init(key, modID, json);
+            JsonExpectedValue expected(json);
+            ret->init(key, modID, expected);
             return Ok(std::static_pointer_cast<SettingV3>(ret));
         }
 
