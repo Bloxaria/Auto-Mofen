@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <string>
 
 using namespace geode::prelude;
@@ -37,12 +38,27 @@ namespace {
         return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
     }
 
-    float defaultRightX(CCSize const& winSize) {
+    float defaultNativeX(CCSize const& winSize) {
         return winSize.width - 36.f;
     }
 
-    float defaultRightY(CCSize const& winSize) {
+    float defaultNativeY(CCSize const& winSize) {
         return winSize.height * 0.56f;
+    }
+
+    bool readBoolSettingSafe(char const* key, bool fallback) {
+        auto mod = Mod::get();
+        if (!mod->hasSetting(key)) {
+            return fallback;
+        }
+        return mod->getSettingValue<bool>(key);
+    }
+
+    void writeBoolSettingSafe(char const* key, bool value) {
+        auto mod = Mod::get();
+        if (mod->hasSetting(key)) {
+            mod->setSettingValue(key, value);
+        }
     }
 
     PlacementConfig getPlacement() {
@@ -51,14 +67,14 @@ namespace {
 
         PlacementConfig cfg;
         cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
-        cfg.x = mod->getSavedValue<float>("pos_x", defaultRightX(winSize));
-        cfg.y = mod->getSavedValue<float>("pos_y", defaultRightY(winSize));
-        cfg.showStarsOrMoons = mod->getSettingValue<bool>("afficher-etoiles-lunes");
-        cfg.showModeType = mod->getSettingValue<bool>("afficher-mode-type");
+        cfg.x = mod->getSavedValue<float>("pos_x", defaultNativeX(winSize));
+        cfg.y = mod->getSavedValue<float>("pos_y", defaultNativeY(winSize));
+        cfg.showStarsOrMoons = readBoolSettingSafe("afficher-etoiles-lunes", true);
+        cfg.showModeType = readBoolSettingSafe("afficher-mode-type", true);
 
         if (!cfg.initialized) {
-            cfg.x = defaultRightX(winSize);
-            cfg.y = defaultRightY(winSize);
+            cfg.x = defaultNativeX(winSize);
+            cfg.y = defaultNativeY(winSize);
         }
         return cfg;
     }
@@ -68,12 +84,12 @@ namespace {
         mod->setSavedValue("pos_initialized", true);
         mod->setSavedValue("pos_x", cfg.x);
         mod->setSavedValue("pos_y", cfg.y);
-        mod->setSettingValue("afficher-etoiles-lunes", cfg.showStarsOrMoons);
-        mod->setSettingValue("afficher-mode-type", cfg.showModeType);
+        writeBoolSettingSafe("afficher-etoiles-lunes", cfg.showStarsOrMoons);
+        writeBoolSettingSafe("afficher-mode-type", cfg.showModeType);
     }
 
-    CCSprite* firstFrame(std::initializer_list<const char*> frames) {
-        for (const char* name : frames) {
+    CCSprite* firstFrame(std::initializer_list<char const*> frames) {
+        for (char const* name : frames) {
             if (!name) continue;
             if (auto spr = CCSprite::createWithSpriteFrameName(name)) {
                 return spr;
@@ -82,7 +98,7 @@ namespace {
         return nullptr;
     }
 
-    std::string getDifficultySubtext(GJGameLevel* level) {
+    std::string getDifficultyLabel(GJGameLevel* level) {
         if (!level) return "";
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
@@ -155,7 +171,6 @@ namespace {
         return firstFrame({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
-    // Bloc compact façon image 1 (sans grands espaces)
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
         auto root = CCNode::create();
         root->setID("compact-level-info"_spr);
@@ -164,34 +179,31 @@ namespace {
 
         float yCursor = 0.f;
 
-        // 1. Icône de difficulté + flamme autour
         auto iconHolder = CCNode::create();
         iconHolder->setPosition({0.f, yCursor});
 
         if (auto flame = createFlameEffectSprite(level)) {
-            flame->setScale(0.78f);
+            flame->setScale(0.76f);
             iconHolder->addChild(flame, -1);
         }
         if (auto face = createDifficultySprite(level)) {
-            face->setScale(0.72f);
+            face->setScale(0.70f);
             iconHolder->addChild(face, 1);
         }
         root->addChild(iconHolder);
 
-        yCursor -= 24.f;
+        yCursor -= 22.f;
 
-        // 2. Nom difficulté compact (ex. HARD DEMON)
-        std::string diffSub = getDifficultySubtext(level);
+        std::string diffSub = getDifficultyLabel(level);
         if (!diffSub.empty()) {
             auto diffLbl = CCLabelBMFont::create(diffSub.c_str(), "bigFont.fnt");
             diffLbl->setAlignment(kCCTextAlignmentCenter);
-            diffLbl->setScale(0.28f);
+            diffLbl->setScale(0.27f);
             diffLbl->setPosition({0.f, yCursor});
             root->addChild(diffLbl);
-            yCursor -= (diffSub.find('\n') != std::string::npos) ? 20.f : 12.f;
+            yCursor -= (diffSub.find('\n') != std::string::npos) ? 18.f : 11.f;
         }
 
-        // 3. Chiffre + icône lune ou étoile (si niveau avec étoiles/lunes)
         bool isPlatformer = level && level->isPlatformer();
         int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
 
@@ -201,33 +213,55 @@ namespace {
 
             auto numLbl = CCLabelBMFont::create(fmt::format("{}", count).c_str(), "bigFont.fnt");
             numLbl->setAnchorPoint({1.f, 0.5f});
-            numLbl->setScale(0.32f);
+            numLbl->setScale(0.30f);
             numLbl->setPosition({-2.f, 0.f});
             row->addChild(numLbl);
 
             if (auto rewSpr = createRewardSprite(isPlatformer)) {
                 rewSpr->setAnchorPoint({0.f, 0.5f});
-                rewSpr->setScale(0.46f);
+                rewSpr->setScale(0.44f);
                 rewSpr->setPosition({2.f, 0.f});
                 row->addChild(rewSpr);
             }
 
             root->addChild(row);
-            yCursor -= 14.f;
+            yCursor -= 12.f;
         }
 
-        // 4. PLAT. ou CLASSIC en dessous, sans espace inutile
         if (cfg.showModeType) {
             auto modeLbl = CCLabelBMFont::create(
                 isPlatformer ? "PLAT." : "CLASSIC",
                 "bigFont.fnt"
             );
-            modeLbl->setScale(0.30f);
+            modeLbl->setScale(0.28f);
             modeLbl->setPosition({0.f, yCursor});
             root->addChild(modeLbl);
         }
 
         return root;
+    }
+
+    void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg) {
+        if (!pause) return;
+        if (auto old = pause->getChildByID("compact-level-info"_spr)) {
+            old->removeFromParent();
+        }
+        pause->addChild(buildCompactInfoBlock(level, cfg), 30);
+    }
+
+    void dismissActiveGeodePopups() {
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+        if (!scene) return;
+        auto children = scene->getChildren();
+        if (!children) return;
+
+        for (unsigned int i = 0; i < children->count(); ++i) {
+            auto node = static_cast<CCNode*>(children->objectAtIndex(i));
+            if (!node || dynamic_cast<PauseLayer*>(node)) continue;
+            if (dynamic_cast<FLAlertLayer*>(node)) {
+                node->setVisible(false);
+            }
+        }
     }
 
     class PlacementEditorOverlay : public CCLayer {
@@ -238,35 +272,28 @@ namespace {
         CCScale9Sprite* m_dragBox = nullptr;
         bool m_dragging = false;
         CCPoint m_dragOffset = ccp(0.f, 0.f);
-        CCMenuItemSpriteExtra* m_starsChk = nullptr;
-        CCMenuItemSpriteExtra* m_modeChk = nullptr;
 
-        void refreshPreview() {
+        CCPoint getBoxCenter() const {
+            return ccp(m_draftCfg.x, m_draftCfg.y - 14.f);
+        }
+
+        void syncVisualPositions() {
+            if (m_previewNode) {
+                m_previewNode->setPosition({m_draftCfg.x, m_draftCfg.y});
+            }
+            if (m_dragBox) {
+                m_dragBox->setPosition(getBoxCenter());
+            }
+        }
+
+        void rebuildPreview() {
             if (m_previewNode) {
                 m_previewNode->removeFromParent();
                 m_previewNode = nullptr;
             }
             m_previewNode = buildCompactInfoBlock(m_level, m_draftCfg);
-            this->addChild(m_previewNode, 5);
-
-            if (m_dragBox) {
-                m_dragBox->setPosition({m_draftCfg.x, m_draftCfg.y - 16.f});
-            }
-        }
-
-        void updateChecks() {
-            if (m_starsChk) {
-                m_starsChk->setNormalImage(CCSprite::createWithSpriteFrameName(
-                    m_draftCfg.showStarsOrMoons ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
-                ));
-                m_starsChk->updateSprite();
-            }
-            if (m_modeChk) {
-                m_modeChk->setNormalImage(CCSprite::createWithSpriteFrameName(
-                    m_draftCfg.showModeType ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
-                ));
-                m_modeChk->updateSprite();
-            }
+            this->addChild(m_previewNode, 6);
+            syncVisualPositions();
         }
 
         bool init(GJGameLevel* level) {
@@ -279,91 +306,54 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
+            // Case déplaçable autour des infos du niveau (avec PauseLayer et les autres mods visibles en dessous)
             m_dragBox = CCScale9Sprite::create("GJ_square07.png");
-            m_dragBox->setContentSize({74.f, 92.f});
-            m_dragBox->setOpacity(170);
-            this->addChild(m_dragBox, 4);
+            m_dragBox->setContentSize({74.f, 88.f});
+            m_dragBox->setAnchorPoint({0.5f, 0.5f});
+            m_dragBox->setOpacity(175);
+            this->addChild(m_dragBox, 5);
 
-            refreshPreview();
+            rebuildPreview();
 
-            auto menu = CCMenu::create();
-            menu->setPosition({0.f, 0.f});
-            this->addChild(menu, 20);
+            // Barre du haut avec les 3 boutons : OK | Bleu Recommencer (position native) | Croix X
+            auto topBar = CCMenu::create();
+            topBar->setPosition({0.f, 0.f});
+            this->addChild(topBar, 25);
 
-            // Bouton reset position native en haut à gauche
-            auto resetSpr = firstFrame({"GJ_updateBtn_001.png"});
-            if (!resetSpr) resetSpr = ButtonSprite::create("Reset", "goldFont.fnt", "GJ_button_06.png", 0.55f);
-            auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
-                auto ws = CCDirector::sharedDirector()->getWinSize();
-                m_draftCfg.x = defaultRightX(ws);
-                m_draftCfg.y = defaultRightY(ws);
-                m_draftCfg.showStarsOrMoons = true;
-                m_draftCfg.showModeType = true;
-                this->updateChecks();
-                this->refreshPreview();
-            });
-            resetBtn->setPosition({34.f, winSize.height - 34.f});
-            menu->addChild(resetBtn);
+            float topY = winSize.height - 30.f;
+            float centerX = winSize.width * 0.5f;
 
-            // Bouton OK
-            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.65f);
+            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.62f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 savePlacement(m_draftCfg);
-                if (auto pause = getActivePauseLayer()) {
-                    if (auto old = pause->getChildByID("compact-level-info"_spr)) {
-                        old->removeFromParent();
-                    }
-                    pause->addChild(buildCompactInfoBlock(m_level, m_draftCfg), 30);
-                }
+                refreshPauseWidget(getActivePauseLayer(), m_level, m_draftCfg);
                 this->removeFromParent();
             });
-            okBtn->setPosition({winSize.width * 0.5f - 45.f, 32.f});
-            menu->addChild(okBtn);
+            okBtn->setPosition({centerX - 78.f, topY});
+            topBar->addChild(okBtn);
 
-            // Bouton Croix
+            auto resetSpr = firstFrame({"GJ_updateBtn_001.png"});
+            if (!resetSpr) {
+                resetSpr = ButtonSprite::create("Reset", "goldFont.fnt", "GJ_button_01.png", 0.55f);
+            }
+            auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
+                auto ws = CCDirector::sharedDirector()->getWinSize();
+                m_draftCfg.x = defaultNativeX(ws);
+                m_draftCfg.y = defaultNativeY(ws);
+                this->syncVisualPositions();
+            });
+            resetBtn->setPosition({centerX, topY});
+            topBar->addChild(resetBtn);
+
             auto cancelSpr = firstFrame({"GJ_closeBtn_001.png"});
-            if (!cancelSpr) cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.6f);
+            if (!cancelSpr) {
+                cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.58f);
+            }
             auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
                 this->removeFromParent();
             });
-            cancelBtn->setPosition({winSize.width * 0.5f + 45.f, 32.f});
-            menu->addChild(cancelBtn);
-
-            // Case 1 : Afficher les etoiles/lunes du niveau
-            auto l1 = CCLabelBMFont::create("Afficher les etoiles/lunes du niveau", "bigFont.fnt");
-            l1->setAnchorPoint({0.f, 0.5f});
-            l1->setScale(0.30f);
-            l1->setPosition({54.f, 68.f});
-            this->addChild(l1, 20);
-
-            m_starsChk = CCMenuItemExt::createSpriteExtra(
-                firstFrame({m_draftCfg.showStarsOrMoons ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"}),
-                [this](CCObject*) {
-                    m_draftCfg.showStarsOrMoons = !m_draftCfg.showStarsOrMoons;
-                    this->updateChecks();
-                    this->refreshPreview();
-                }
-            );
-            m_starsChk->setPosition({34.f, 68.f});
-            menu->addChild(m_starsChk);
-
-            // Case 2 : Afficher si c'est un plateformer ou classic
-            auto l2 = CCLabelBMFont::create("Afficher si c'est un plateformer ou classic", "bigFont.fnt");
-            l2->setAnchorPoint({0.f, 0.5f});
-            l2->setScale(0.30f);
-            l2->setPosition({54.f, 44.f});
-            this->addChild(l2, 20);
-
-            m_modeChk = CCMenuItemExt::createSpriteExtra(
-                firstFrame({m_draftCfg.showModeType ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"}),
-                [this](CCObject*) {
-                    m_draftCfg.showModeType = !m_draftCfg.showModeType;
-                    this->updateChecks();
-                    this->refreshPreview();
-                }
-            );
-            m_modeChk->setPosition({34.f, 44.f});
-            menu->addChild(m_modeChk);
+            cancelBtn->setPosition({centerX + 78.f, topY});
+            topBar->addChild(cancelBtn);
 
             return true;
         }
@@ -371,9 +361,11 @@ namespace {
         bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
             if (!m_dragBox) return false;
             CCPoint local = this->convertToNodeSpace(touch->getLocation());
-            if (m_dragBox->boundingBox().containsPoint(local)) {
+            CCRect rect = m_dragBox->boundingBox();
+            if (rect.containsPoint(local)) {
                 m_dragging = true;
-                m_dragOffset = ccp(m_draftCfg.x - local.x, m_draftCfg.y - local.y);
+                CCPoint boxCenter = getBoxCenter();
+                m_dragOffset = ccp(boxCenter.x - local.x, boxCenter.y - local.y);
                 return true;
             }
             return false;
@@ -384,9 +376,12 @@ namespace {
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             CCPoint local = this->convertToNodeSpace(touch->getLocation());
 
-            m_draftCfg.x = std::clamp(local.x + m_dragOffset.x, 45.f, winSize.width - 24.f);
-            m_draftCfg.y = std::clamp(local.y + m_dragOffset.y, 90.f, winSize.height - 30.f);
-            refreshPreview();
+            float newBoxX = std::clamp(local.x + m_dragOffset.x, 42.f, winSize.width - 42.f);
+            float newBoxY = std::clamp(local.y + m_dragOffset.y, 48.f, winSize.height - 66.f);
+
+            m_draftCfg.x = newBoxX;
+            m_draftCfg.y = newBoxY + 14.f;
+            syncVisualPositions();
         }
 
         void ccTouchEnded(CCTouch*, CCEvent*) override {
@@ -414,6 +409,8 @@ namespace {
         if (!scene) return;
         if (scene->getChildByID("placement-editor-overlay"_spr)) return;
 
+        dismissActiveGeodePopups();
+
         auto playLayer = PlayLayer::get();
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
 
@@ -432,41 +429,27 @@ class $modify(CompactPauseHook, PauseLayer) {
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
         auto cfg = getPlacement();
 
-        if (auto old = this->getChildByID("compact-level-info"_spr)) {
-            old->removeFromParent();
-        }
-
-        this->addChild(buildCompactInfoBlock(level, cfg), 30);
+        refreshPauseWidget(this, level, cfg);
     }
 };
 
 $execute {
     listenForSettingChanges<bool>("deplacement-configurer", [](bool enabled) {
         if (enabled) {
-            Mod::get()->setSettingValue("deplacement-configurer", false);
+            writeBoolSettingSafe("deplacement-configurer", false);
             openPlacementEditor();
         }
     });
 
     listenForSettingChanges<bool>("afficher-etoiles-lunes", [](bool) {
-        if (auto pause = getActivePauseLayer()) {
-            if (auto old = pause->getChildByID("compact-level-info"_spr)) {
-                old->removeFromParent();
-            }
-            auto playLayer = PlayLayer::get();
-            GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-            pause->addChild(buildCompactInfoBlock(level, getPlacement()), 30);
-        }
+        auto playLayer = PlayLayer::get();
+        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+        refreshPauseWidget(getActivePauseLayer(), level, getPlacement());
     });
 
     listenForSettingChanges<bool>("afficher-mode-type", [](bool) {
-        if (auto pause = getActivePauseLayer()) {
-            if (auto old = pause->getChildByID("compact-level-info"_spr)) {
-                old->removeFromParent();
-            }
-            auto playLayer = PlayLayer::get();
-            GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-            pause->addChild(buildCompactInfoBlock(level, getPlacement()), 30);
-        }
+        auto playLayer = PlayLayer::get();
+        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+        refreshPauseWidget(getActivePauseLayer(), level, getPlacement());
     });
 }
