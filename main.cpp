@@ -30,6 +30,39 @@ namespace {
 
     PendingPlacementState g_pendingState;
 
+    class NextFrameRunner : public CCObject {
+    protected:
+        std::function<void()> m_callback;
+
+    public:
+        static void run(std::function<void()> cb) {
+            if (!cb) return;
+            auto runner = new NextFrameRunner();
+            runner->m_callback = std::move(cb);
+            runner->autorelease();
+            CCDirector::sharedDirector()->getScheduler()->scheduleSelector(
+                schedule_selector(NextFrameRunner::tick),
+                runner,
+                0.f,
+                0,
+                0.f,
+                false
+            );
+        }
+
+        void tick(float) {
+            CCDirector::sharedDirector()->getScheduler()->unscheduleSelector(
+                schedule_selector(NextFrameRunner::tick),
+                this
+            );
+            if (m_callback) {
+                auto fn = std::move(m_callback);
+                m_callback = nullptr;
+                fn();
+            }
+        }
+    };
+
     float defaultNativeX(CCSize const& winSize) {
         return winSize.width - 36.f;
     }
@@ -342,7 +375,7 @@ namespace {
             }
 
             this->removeFromParent();
-            Loader::get()->queueInLoop([]() {
+            NextFrameRunner::run([]() {
                 openSettingsPopup(Mod::get());
             });
         }
@@ -371,7 +404,6 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            // Ecran noir opaque a la place du niveau/fond derriere le menu pause
             auto blackBg = CCLayerColor::create({0, 0, 0, 255}, winSize.width, winSize.height);
             this->addChild(blackBg, 0);
 
@@ -379,7 +411,6 @@ namespace {
             float scaledW = winSize.width * scale;
             float offsetX = (winSize.width - scaledW) * 0.5f;
 
-            // Menu pause (avec ce que tes autres mods ont rajoute) et masquage de l'affichage fixe du mod
             m_existingPause = getActivePauseLayer();
             if (m_existingPause) {
                 if (auto old = m_existingPause->getChildByID("compact-level-info"_spr)) {
@@ -402,7 +433,6 @@ namespace {
                 }
             }
 
-            // Zone calibrée a l'echelle du menu pause pour la case deplacable
             auto stageNode = CCNode::create();
             stageNode->setAnchorPoint({0.f, 0.f});
             stageNode->setScale(scale);
@@ -419,7 +449,6 @@ namespace {
             stageNode->addChild(m_previewWidget, 6);
             syncVisualPositions();
 
-            // Les 3 boutons en haut : OK | Bleu Recommencer (position native) | Croix X
             m_topBar = CCMenu::create();
             m_topBar->setPosition({0.f, 0.f});
             m_topBar->setTouchPriority(INT_MIN);
@@ -528,7 +557,7 @@ namespace {
     void launchPlacementEditor(std::function<void()> onSettingsDirty) {
         closeAllPopupsInScene();
 
-        Loader::get()->queueInLoop([onSettingsDirty = std::move(onSettingsDirty)]() mutable {
+        NextFrameRunner::run([onSettingsDirty = std::move(onSettingsDirty)]() mutable {
             auto scene = CCDirector::sharedDirector()->getRunningScene();
             if (!scene) return;
             if (scene->getChildByID("placement-editor-overlay"_spr)) return;
