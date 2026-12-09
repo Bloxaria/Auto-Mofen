@@ -4,8 +4,23 @@
 		"android": "2.2091"
 	},
 	"id": "hxnaksoo.auto-mofen",
-	"name": "Auto parameter change",
+	"name": "pause difficulty",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "Description courte du mod."
+	"settings": {
+		"config-placement": {
+			"type": "custom:placement-button",
+			"name": "Deplacement : Configurer"
+		},
+		"show-stars-moons": {
+			"type": "bool",
+			"name": "Afficher les etoiles/lunes du niveau",
+			"default": true
+		},
+		"show-mode-type": {
+			"type": "bool",
+			"name": "Afficher si c'est un plateformer ou classic",
+			"default": true
+		}
+	}
 }
