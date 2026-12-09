@@ -529,7 +529,7 @@ namespace {
             matjson::Value const& json
         ) {
             auto ret = std::make_shared<ConfigureButtonSettingV3>();
-            JsonExpectedValue expected(json);
+            JsonExpectedValue expected(json, key);
             ret->init(key, modID, expected);
             return Ok(std::static_pointer_cast<SettingV3>(ret));
         }
