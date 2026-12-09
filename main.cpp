@@ -64,9 +64,7 @@ namespace {
         if (!children) return nullptr;
         for (unsigned int i = 0; i < children->count(); ++i) {
             if (auto child = static_cast<CCNode*>(children->objectAtIndex(i))) {
-                if (auto found = findPauseLayerRecursive(child)) {
-                    return found;
-                }
+                if (auto found = findPauseLayerRecursive(child)) return found;
             }
         }
         return nullptr;
@@ -80,9 +78,7 @@ namespace {
 
     GJGameLevel* resolveCurrentLevel() {
         if (auto playLayer = PlayLayer::get()) {
-            if (playLayer->m_level) {
-                return playLayer->m_level;
-            }
+            if (playLayer->m_level) return playLayer->m_level;
         }
         return nullptr;
     }
@@ -96,25 +92,47 @@ namespace {
         auto spr = CCSprite::createWithSpriteFrame(frame);
         if (!spr) return nullptr;
         auto sz = spr->getContentSize();
-        if (sz.width <= 1.f || sz.height <= 1.f) {
-            return nullptr;
-        }
+        if (sz.width <= 1.f || sz.height <= 1.f) return nullptr;
         return spr;
     }
 
+    // Geometry Dash 2.2091 values:
+    // m_difficulty: Auto=0, Easy=1, Normal=2, Hard=3, Harder=4, Insane=5, Demon=6
+    // m_demonDifficulty: 3=Easy, 4=Medium, 5=Hard, 6=Insane, 7=Extreme
     int readDirectDifficultyId(GJGameLevel* level) {
         if (!level) return 0;
-        if (level->m_demon > 0) {
-            int d = level->m_demonDifficulty;
-            if (d >= 1 && d <= 5) return 10 + d;
+
+        if (level->m_autoLevel) return -1;
+
+        int demonFlag = static_cast<int>(level->m_demon);
+        int rawDifficulty = static_cast<int>(level->m_difficulty);
+
+        if (demonFlag > 0 || rawDifficulty == 6) {
+            int demonDifficulty = level->m_demonDifficulty;
+
+            // Official 2.2 values: 3 to 7.
+            if (demonDifficulty >= 3 && demonDifficulty <= 7) {
+                return 10 + (demonDifficulty - 2);
+            }
+
+            // Compatibility with older maps which used 1 to 5.
+            if (demonDifficulty >= 1 && demonDifficulty <= 5) {
+                return 10 + demonDifficulty;
+            }
+
             return 6;
         }
-        if (level->m_autoLevel) return -1;
-        int raw = static_cast<int>(level->m_difficulty);
-        if (raw < 0) return -1;
-        if (raw >= 1 && raw <= 5) return raw;
-        if (raw >= 6) return 6;
-        return 0;
+
+        switch (rawDifficulty) {
+            case 0: return -1; // Auto/N/A is handled as Auto because no rated difficulty exists.
+            case 1: return 1;
+            case 2: return 2;
+            case 3: return 3;
+            case 4: return 4;
+            case 5: return 5;
+            case 7: return -1;
+            default: return 0;
+        }
     }
 
     std::string getDifficultyTitleFromId(int diffId) {
@@ -132,8 +150,7 @@ namespace {
             case 14: return "INSANE\nDEMON";
             case 15: return "EXTREME\nDEMON";
             case 0:
-            default:
-                return "N/A";
+            default: return "N/A";
         }
     }
 
@@ -148,9 +165,11 @@ namespace {
                 "diffIcon_demon_extreme_btn_001.png"
             };
             int sub = diffId - 10;
-            if (auto spr = createVerifiedSpriteFrame(demonCandidates[sub])) {
-                spr->setScale(0.70f);
-                return spr;
+            if (sub >= 1 && sub <= 5) {
+                if (auto spr = createVerifiedSpriteFrame(demonCandidates[sub])) {
+                    spr->setScale(0.70f);
+                    return spr;
+                }
             }
             if (auto demonSpr = createVerifiedSpriteFrame("diffIcon_demon_btn_001.png")) {
                 demonSpr->setScale(0.70f);
@@ -170,11 +189,7 @@ namespace {
         }
 
         int iconNum = 0;
-        if (diffId >= 1 && diffId <= 6) {
-            iconNum = diffId;
-        } else if (diffId >= 11 && diffId <= 15) {
-            iconNum = 6;
-        }
+        if (diffId >= 1 && diffId <= 6) iconNum = diffId;
 
         std::string frameName = fmt::format("diffIcon_{:02d}_btn_001.png", iconNum);
         if (auto spr = createVerifiedSpriteFrame(frameName.c_str())) {
@@ -197,6 +212,18 @@ namespace {
         }
         if (auto s = createVerifiedSpriteFrame("GJ_starsIcon_001.png")) return s;
         return createVerifiedSpriteFrame("star_small01_001.png");
+    }
+
+    const char* getFeatureTitle(GJGameLevel* level) {
+        if (!level) return nullptr;
+
+        // 2.2091 feature values:
+        // m_isEpic=1 Epic, 2 Legendary, >=3 Mythic
+        if (level->m_isEpic >= 3) return "MYTHIC";
+        if (level->m_isEpic == 2) return "LEGENDARY";
+        if (level->m_isEpic == 1) return "EPIC";
+        if (level->m_featured >= 1) return "FEATURED";
+        return nullptr;
     }
 
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
@@ -250,13 +277,18 @@ namespace {
         }
 
         if (cfg.showModeType) {
-            auto modeLbl = CCLabelBMFont::create(
-                isPlatformer ? "PLAT." : "CLASSIC",
-                "bigFont.fnt"
-            );
+            auto modeLbl = CCLabelBMFont::create(isPlatformer ? "PLAT." : "CLASSIC", "bigFont.fnt");
             modeLbl->setScale(0.28f);
             modeLbl->setPosition({0.f, yCursor});
             root->addChild(modeLbl);
+            yCursor -= 11.f;
+        }
+
+        if (auto featureTitle = getFeatureTitle(level)) {
+            auto featureLbl = CCLabelBMFont::create(featureTitle, "bigFont.fnt");
+            featureLbl->setScale(0.25f);
+            featureLbl->setPosition({0.f, yCursor});
+            root->addChild(featureLbl);
         }
 
         return root;
@@ -264,9 +296,7 @@ namespace {
 
     void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg) {
         if (!pause) return;
-        if (auto old = pause->getChildByID("compact-level-info"_spr)) {
-            old->removeFromParent();
-        }
+        if (auto old = pause->getChildByID("compact-level-info"_spr)) old->removeFromParent();
         auto block = buildCompactInfoBlock(level, cfg);
         pause->addChild(block, 30);
     }
@@ -295,26 +325,16 @@ namespace {
         }
 
         void syncPositions() {
-            if (m_previewWidget) {
-                m_previewWidget->setPosition({m_currentX, m_currentY});
-            }
+            if (m_previewWidget) m_previewWidget->setPosition({m_currentX, m_currentY});
             CCPoint boxCenter = getBoxCenter();
-            if (m_box) {
-                m_box->setPosition(boxCenter);
-            }
+            if (m_box) m_box->setPosition(boxCenter);
             if (m_menu) {
                 float buttonsY = boxCenter.y + (kBoxHeight * 0.5f) + 16.f;
                 auto children = m_menu->getChildren();
                 if (children && children->count() >= 3) {
-                    if (auto b0 = static_cast<CCNode*>(children->objectAtIndex(0))) {
-                        b0->setPosition({boxCenter.x - 34.f, buttonsY});
-                    }
-                    if (auto b1 = static_cast<CCNode*>(children->objectAtIndex(1))) {
-                        b1->setPosition({boxCenter.x, buttonsY});
-                    }
-                    if (auto b2 = static_cast<CCNode*>(children->objectAtIndex(2))) {
-                        b2->setPosition({boxCenter.x + 34.f, buttonsY});
-                    }
+                    if (auto b0 = static_cast<CCNode*>(children->objectAtIndex(0))) b0->setPosition({boxCenter.x - 34.f, buttonsY});
+                    if (auto b1 = static_cast<CCNode*>(children->objectAtIndex(1))) b1->setPosition({boxCenter.x, buttonsY});
+                    if (auto b2 = static_cast<CCNode*>(children->objectAtIndex(2))) b2->setPosition({boxCenter.x + 34.f, buttonsY});
                 }
             }
         }
@@ -394,11 +414,7 @@ namespace {
         }
 
         void registerWithTouchDispatcher() override {
-            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
-                this,
-                INT_MIN + 1,
-                true
-            );
+            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, INT_MIN + 1, true);
         }
 
         void onExit() override {
@@ -407,9 +423,7 @@ namespace {
         }
 
         bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
-            if (m_menu && m_menu->ccTouchBegan(touch, event)) {
-                return true;
-            }
+            if (m_menu && m_menu->ccTouchBegan(touch, event)) return true;
             if (!m_box) return true;
             CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
             if (m_box->boundingBox().containsPoint(localPos)) {
@@ -421,10 +435,9 @@ namespace {
         }
 
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
-            if (m_menu) {
-                m_menu->ccTouchMoved(touch, event);
-            }
+            if (m_menu) m_menu->ccTouchMoved(touch, event);
             if (!m_dragging) return;
+
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
             float newBoxX = std::clamp(localPos.x + m_dragOffset.x, 38.f, winSize.width - 38.f);
@@ -435,16 +448,12 @@ namespace {
         }
 
         void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
-            if (m_menu) {
-                m_menu->ccTouchEnded(touch, event);
-            }
+            if (m_menu) m_menu->ccTouchEnded(touch, event);
             m_dragging = false;
         }
 
         void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
-            if (m_menu) {
-                m_menu->ccTouchCancelled(touch, event);
-            }
+            if (m_menu) m_menu->ccTouchCancelled(touch, event);
             m_dragging = false;
         }
 
@@ -473,11 +482,7 @@ namespace {
 
     class ConfigureButtonSettingV3 : public SettingV3 {
     public:
-        static Result<std::shared_ptr<SettingV3>> parse(
-            std::string const& key,
-            std::string const& modID,
-            matjson::Value const& json
-        ) {
+        static Result<std::shared_ptr<SettingV3>> parse(std::string const& key, std::string const& modID, matjson::Value const& json) {
             auto ret = std::make_shared<ConfigureButtonSettingV3>();
             JsonExpectedValue expected(json, key);
             ret->init(key, modID, expected);
@@ -502,11 +507,7 @@ namespace {
             m_btnSprite = ButtonSprite::create("Configurer", "goldFont.fnt", "GJ_button_01.png", 0.55f);
             m_btnSprite->setScale(0.68f);
 
-            m_btn = CCMenuItemSpriteExtra::create(
-                m_btnSprite,
-                this,
-                menu_selector(ConfigureButtonSettingNodeV3::onConfigure)
-            );
+            m_btn = CCMenuItemSpriteExtra::create(m_btnSprite, this, menu_selector(ConfigureButtonSettingNodeV3::onConfigure));
 
             auto menu = CCMenu::create();
             menu->addChild(m_btn);
@@ -539,10 +540,7 @@ namespace {
     };
 
     SettingNodeV3* ConfigureButtonSettingV3::createNode(float width) {
-        return ConfigureButtonSettingNodeV3::create(
-            std::static_pointer_cast<ConfigureButtonSettingV3>(shared_from_this()),
-            width
-        );
+        return ConfigureButtonSettingNodeV3::create(std::static_pointer_cast<ConfigureButtonSettingV3>(shared_from_this()), width);
     }
 }
 

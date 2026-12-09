@@ -9,7 +9,7 @@
 	"id": "hxnaksoo.auto-mofen",
 	"name": "Auto Mofen",
 	"developer": "hxnaksoo",
-	"description": "Affiche les informations de difficulté et la position configurée du niveau dans le menu pause.",
+	"description": "Affiche les informations de difficulté, de réputation et la position configurée du niveau dans le menu pause.",
 	"settings": {
 		"configurer-position": {
 			"name": "Position du widget",
