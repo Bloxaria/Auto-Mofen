@@ -18,6 +18,17 @@ namespace {
         bool showModeType = true;
     };
 
+    enum class ResolvedDifficulty {
+        NA = 0,
+        Auto = -1,
+        Easy = 1,
+        Normal = 2,
+        Hard = 3,
+        Harder = 4,
+        Insane = 5,
+        Demon = 6
+    };
+
     float defaultNativeX(CCSize const& winSize) {
         return winSize.width - 36.f;
     }
@@ -91,10 +102,10 @@ namespace {
     CCSprite* createVerifiedSpriteFrame(char const* name) {
         if (!name || !*name) return nullptr;
         auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
-        if (!cache || !cache->spriteFrameByName(name)) {
-            return nullptr;
-        }
-        auto spr = CCSprite::createWithSpriteFrameName(name);
+        if (!cache) return nullptr;
+        auto frame = cache->spriteFrameByName(name);
+        if (!frame) return nullptr;
+        auto spr = CCSprite::createWithSpriteFrame(frame);
         if (!spr) return nullptr;
         auto sz = spr->getContentSize();
         if (sz.width <= 1.f || sz.height <= 1.f) {
@@ -112,66 +123,79 @@ namespace {
         return nullptr;
     }
 
-    bool isDemonLevel(GJGameLevel* level) {
-        if (!level) return false;
-        if (level->m_demon > 0) return true;
-        int diffVal = static_cast<int>(level->m_difficulty);
-        return diffVal >= 6;
+    ResolvedDifficulty resolveDifficulty(GJGameLevel* level) {
+        if (!level) return ResolvedDifficulty::NA;
+        if (level->m_demon > 0) return ResolvedDifficulty::Demon;
+        if (level->m_autoLevel) return ResolvedDifficulty::Auto;
+
+        int raw = static_cast<int>(level->m_difficulty);
+        if (raw < 0) return ResolvedDifficulty::Auto;
+        if (raw >= 6) return ResolvedDifficulty::Demon;
+
+        switch (level->m_difficulty) {
+            case GJDifficulty::Easy: return ResolvedDifficulty::Easy;
+            case GJDifficulty::Normal: return ResolvedDifficulty::Normal;
+            case GJDifficulty::Hard: return ResolvedDifficulty::Hard;
+            case GJDifficulty::Harder: return ResolvedDifficulty::Harder;
+            case GJDifficulty::Insane: return ResolvedDifficulty::Insane;
+            case GJDifficulty::Demon: return ResolvedDifficulty::Demon;
+            default: break;
+        }
+
+        switch (raw) {
+            case 1: return ResolvedDifficulty::Easy;
+            case 2: return ResolvedDifficulty::Normal;
+            case 3: return ResolvedDifficulty::Hard;
+            case 4: return ResolvedDifficulty::Harder;
+            case 5: return ResolvedDifficulty::Insane;
+            default: return ResolvedDifficulty::NA;
+        }
     }
 
     int resolveDemonDifficulty(GJGameLevel* level) {
-        if (!level) return 3;
+        if (!level) return 0;
         int d = level->m_demonDifficulty;
         if (d >= 1 && d <= 5) return d;
-        return 3;
-    }
-
-    int resolveNormalDifficultyIndex(GJGameLevel* level) {
-        if (!level) return 3;
-        int raw = static_cast<int>(level->m_difficulty);
-        if (raw >= 1 && raw <= 5) return raw;
-        switch (level->m_difficulty) {
-            case GJDifficulty::Easy: return 1;
-            case GJDifficulty::Normal: return 2;
-            case GJDifficulty::Hard: return 3;
-            case GJDifficulty::Harder: return 4;
-            case GJDifficulty::Insane: return 5;
-            default: return 3;
-        }
+        return 0;
     }
 
     std::string getDifficultyLabel(GJGameLevel* level) {
-        if (!level) return "HARD";
-        if (isDemonLevel(level)) {
-            switch (resolveDemonDifficulty(level)) {
-                case 1: return "EASY\nDEMON";
-                case 2: return "MEDIUM\nDEMON";
-                case 3: return "HARD\nDEMON";
-                case 4: return "INSANE\nDEMON";
-                case 5: return "EXTREME\nDEMON";
-                default: return "DEMON";
+        ResolvedDifficulty diff = resolveDifficulty(level);
+        switch (diff) {
+            case ResolvedDifficulty::Demon: {
+                switch (resolveDemonDifficulty(level)) {
+                    case 1: return "EASY\nDEMON";
+                    case 2: return "MEDIUM\nDEMON";
+                    case 3: return "HARD\nDEMON";
+                    case 4: return "INSANE\nDEMON";
+                    case 5: return "EXTREME\nDEMON";
+                    default: return "DEMON";
+                }
             }
-        }
-        switch (resolveNormalDifficultyIndex(level)) {
-            case 1: return "EASY";
-            case 2: return "NORMAL";
-            case 3: return "HARD";
-            case 4: return "HARDER";
-            case 5: return "INSANE";
-            default: return "HARD";
+            case ResolvedDifficulty::Auto: return "AUTO";
+            case ResolvedDifficulty::Easy: return "EASY";
+            case ResolvedDifficulty::Normal: return "NORMAL";
+            case ResolvedDifficulty::Hard: return "HARD";
+            case ResolvedDifficulty::Harder: return "HARDER";
+            case ResolvedDifficulty::Insane: return "INSANE";
+            case ResolvedDifficulty::NA:
+            default:
+                return "N/A";
         }
     }
 
     CCNode* createDifficultyVisual(GJGameLevel* level) {
-        if (isDemonLevel(level)) {
+        ResolvedDifficulty diff = resolveDifficulty(level);
+
+        if (diff == ResolvedDifficulty::Demon) {
             int demonDiff = resolveDemonDifficulty(level);
             switch (demonDiff) {
                 case 1:
                     if (auto s = firstFrame({
                         "diffIcon_demon_easy_btn_001.png",
-                        "demon_easy_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -180,9 +204,9 @@ namespace {
                 case 2:
                     if (auto s = firstFrame({
                         "diffIcon_demon_medium_btn_001.png",
-                        "demon_medium_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -191,9 +215,9 @@ namespace {
                 case 3:
                     if (auto s = firstFrame({
                         "diffIcon_demon_hard_btn_001.png",
-                        "demon_hard_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -202,9 +226,9 @@ namespace {
                 case 4:
                     if (auto s = firstFrame({
                         "diffIcon_demon_insane_btn_001.png",
-                        "demon_insane_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -213,9 +237,9 @@ namespace {
                 case 5:
                     if (auto s = firstFrame({
                         "diffIcon_demon_extreme_btn_001.png",
-                        "demon_extreme_001.png",
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -224,7 +248,8 @@ namespace {
                 default:
                     if (auto s = firstFrame({
                         "diffIcon_demon_btn_001.png",
-                        "diffIcon_06_btn_001.png"
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
                     })) {
                         s->setScale(0.70f);
                         return s;
@@ -233,33 +258,43 @@ namespace {
             }
         }
 
-        int idx = resolveNormalDifficultyIndex(level);
+        if (diff == ResolvedDifficulty::Auto) {
+            if (auto s = firstFrame({
+                "diffIcon_auto_btn_001.png",
+                "diffIcon_00_btn_001.png"
+            })) {
+                s->setScale(0.70f);
+                return s;
+            }
+        }
+
+        int idx = 0;
+        switch (diff) {
+            case ResolvedDifficulty::Easy: idx = 1; break;
+            case ResolvedDifficulty::Normal: idx = 2; break;
+            case ResolvedDifficulty::Hard: idx = 3; break;
+            case ResolvedDifficulty::Harder: idx = 4; break;
+            case ResolvedDifficulty::Insane: idx = 5; break;
+            case ResolvedDifficulty::Demon: idx = 6; break;
+            case ResolvedDifficulty::Auto:
+            case ResolvedDifficulty::NA:
+            default:
+                idx = 0;
+                break;
+        }
+
         std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", idx);
         if (auto s = createVerifiedSpriteFrame(f1.c_str())) {
             s->setScale(0.70f);
             return s;
         }
-        if (auto fallback = firstFrame({
-            "diffIcon_03_btn_001.png",
-            "diffIcon_02_btn_001.png",
-            "diffIcon_01_btn_001.png",
-            "diffIcon_00_btn_001.png"
-        })) {
+
+        if (auto fallback = firstFrame({"diffIcon_00_btn_001.png"})) {
             fallback->setScale(0.70f);
             return fallback;
         }
-        return CCNode::create();
-    }
 
-    CCSprite* createFlameEffectSprite(GJGameLevel* level) {
-        if (!level) return nullptr;
-        if (isDemonLevel(level)) {
-            return firstFrame({
-                "demon_flame_001.png",
-                "flame_001.png"
-            });
-        }
-        return nullptr;
+        return CCNode::create();
     }
 
     CCSprite* createRewardSprite(bool isPlatformer) {
@@ -280,10 +315,6 @@ namespace {
         auto iconHolder = CCNode::create();
         iconHolder->setPosition({0.f, yCursor});
 
-        if (auto flame = createFlameEffectSprite(level)) {
-            flame->setScale(0.76f);
-            iconHolder->addChild(flame, -1);
-        }
         if (auto face = createDifficultyVisual(level)) {
             iconHolder->addChild(face, 1);
         }
