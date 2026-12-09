@@ -366,7 +366,7 @@ namespace {
         }
 
         bool init(GJGameLevel* level, PlacementConfig const& cfg) {
-            if (!CCLayerColor::initWithColor({0, 0, 0, 210})) return false;
+            if (!CCLayerColor::initWithColor({0, 0, 0, 230})) return false;
             m_level = level;
             m_cfg = cfg;
             m_confirmedX = cfg.x;
