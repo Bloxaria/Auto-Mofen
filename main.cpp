@@ -1,115 +1,100 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 
+#include <algorithm>
+#include <string>
+
 using namespace geode::prelude;
 
 namespace {
-    int getDifficultyFrame(GJGameLevel* level) {
-        if (!level) {
-            return 0;
-        }
-
-        if (level->m_autoLevel) {
-            return 1; // Auto
-        }
-
-        if (level->m_demon.value() != 0) {
+    std::string getDifficultyLabel(GJGameLevel* level) {
+        if (!level) return "N/A";
+        if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
-                case 3: return 7;  // Easy Demon
-                case 4: return 8;  // Medium Demon
-                case 5: return 10; // Insane Demon
-                case 6: return 11; // Extreme Demon
-                default: return 9; // Hard Demon
+                case 1: return "EASY DEMON";
+                case 2: return "MEDIUM DEMON";
+                case 3: return "HARD DEMON";
+                case 4: return "INSANE DEMON";
+                case 5: return "EXTREME DEMON";
+                default: return "DEMON";
             }
         }
-
-        switch (static_cast<int>(level->m_difficulty)) {
-            case 1: return 2; // Easy
-            case 2: return 3; // Normal
-            case 3: return 4; // Hard
-            case 4: return 5; // Harder
-            case 5: return 6; // Insane
-            default: return 0; // Unrated
+        switch (level->m_difficulty) {
+            case GJDifficulty::Easy: return "EASY";
+            case GJDifficulty::Normal: return "NORMAL";
+            case GJDifficulty::Hard: return "HARD";
+            case GJDifficulty::Harder: return "HARDER";
+            case GJDifficulty::Insane: return "INSANE";
+            default: return "NA";
         }
     }
 
-    GJFeatureState getFeatureState(GJGameLevel* level) {
-        if (!level) {
-            return GJFeatureState::None;
-        }
+    std::string getLevelTypeLabel(GJGameLevel* level) {
+        if (!level) return "NORMAL";
+        if (level->isPlatformer()) return "PLATFORMER";
+        if (level->m_demon > 0) return "DEMON";
+        return "NORMAL";
+    }
 
-        switch (level->m_isEpic) {
-            case 1: return GJFeatureState::Epic;
-            case 2: return GJFeatureState::Legendary;
-            case 3: return GJFeatureState::Mythic;
-            default:
-                return level->m_featured > 0
-                    ? GJFeatureState::Featured
-                    : GJFeatureState::None;
-        }
+    int getStarsCount(GJGameLevel* level) {
+        if (!level) return 0;
+        return std::max(0, static_cast<int>(level->m_stars));
     }
 }
 
-class $modify(PauseDifficultyDisplay, PauseLayer) {
+class $modify(RightSymPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto levelLayer = PlayLayer::get();
-        auto level = levelLayer ? levelLayer->m_level : nullptr;
-        if (!level || !m_mainLayer) {
-            return;
-        }
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto playLayer = PlayLayer::get();
+        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
 
-        // Évite d'ajouter le panneau plus d'une fois.
-        if (m_mainLayer->getChildByID("pause-level-difficulty"_spr)) {
-            return;
-        }
+        std::string diffText = getDifficultyLabel(level);
+        std::string typeText = getLevelTypeLabel(level);
+        int stars = getStarsCount(level);
+
+        // Conteneur ancré à droite dans PauseLayer en gardant la même hauteur Y
+        // que le bloc DIFFICULTY / DEMON / ★ sur la gauche.
+        float sameY = winSize.height * 0.46f;
+        float rightEdgeMargin = 22.f;
 
         auto panel = CCNode::create();
-        panel->setID("pause-level-difficulty"_spr);
+        panel->setID("difficulty-stars-right-panel"_spr);
+        panel->setAnchorPoint({1.f, 0.5f});
+        panel->setPosition({winSize.width - rightEdgeMargin, sameY});
 
-        // Position en bas à gauche du menu de pause.
-        auto layerSize = m_mainLayer->getContentSize();
-        panel->setPosition({42.f, layerSize.height * 0.52f});
-        m_mainLayer->addChild(panel, 999);
+        auto diffTitle = CCLabelBMFont::create("DIFFICULTY", "goldFont.fnt");
+        diffTitle->setAnchorPoint({1.f, 0.5f});
+        diffTitle->setScale(0.38f);
+        diffTitle->setPosition({0.f, 24.f});
+        panel->addChild(diffTitle);
 
-        auto title = CCLabelBMFont::create("Difficulty", "goldFont.fnt");
-        title->setScale(0.38f);
-        title->setPosition({0.f, 48.f});
-        panel->addChild(title);
+        auto diffVal = CCLabelBMFont::create(diffText.c_str(), "bigFont.fnt");
+        diffVal->setAnchorPoint({1.f, 0.5f});
+        diffVal->setScale(0.42f);
+        diffVal->setPosition({0.f, 5.f});
+        panel->addChild(diffVal);
 
-        auto face = GJDifficultySprite::create(
-            getDifficultyFrame(level),
-            GJDifficultyName::Short
-        );
+        auto typeVal = CCLabelBMFont::create(typeText.c_str(), "bigFont.fnt");
+        typeVal->setAnchorPoint({1.f, 0.5f});
+        typeVal->setScale(0.34f);
+        typeVal->setPosition({0.f, -13.f});
+        panel->addChild(typeVal);
 
-        if (face) {
-            face->updateFeatureState(getFeatureState(level));
-            face->setScale(0.48f);
-            face->setPosition({0.f, 12.f});
-            panel->addChild(face);
+        std::string starsStr = fmt::format("* {}", stars);
+        auto starsLbl = CCLabelBMFont::create(starsStr.c_str(), "bigFont.fnt");
+        starsLbl->setAnchorPoint({1.f, 0.5f});
+        starsLbl->setScale(0.4f);
+        starsLbl->setPosition({0.f, -31.f});
+        panel->addChild(starsLbl);
+
+        // Sécurité pour rester strictement dans les limites horizontales de PauseLayer
+        float maxAllowedX = winSize.width - 12.f;
+        if (panel->getPositionX() > maxAllowedX) {
+            panel->setPositionX(maxAllowedX);
         }
 
-        // Les niveaux RobTop principaux ont des IDs de 1 à 22.
-        // On affiche les étoiles seulement pour les niveaux personnalisés.
-        int levelID = level->m_levelID.value();
-        if (levelID > 22) {
-            auto star = CCSprite::createWithSpriteFrameName("star_small01_001.png");
-            auto starsLabel = CCLabelBMFont::create(
-                fmt::format("{}", level->m_stars.value()).c_str(),
-                "goldFont.fnt"
-            );
-
-            if (star && starsLabel) {
-                star->setScale(0.55f);
-                star->setPosition({-8.f, -20.f});
-                panel->addChild(star);
-
-                starsLabel->setScale(0.42f);
-                starsLabel->setAnchorPoint({0.f, 0.5f});
-                starsLabel->setPosition({2.f, -20.f});
-                panel->addChild(starsLabel);
-            }
-        }
+        this->addChild(panel, 25);
     }
 };
