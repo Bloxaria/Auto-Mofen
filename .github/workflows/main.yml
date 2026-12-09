@@ -16,6 +16,21 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Patch fmt consteval for Clang 21
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          patched = 0
+          for base_h in Path(".").rglob("fmt/base.h"):
+              text = base_h.read_text(encoding="utf-8", errors="ignore")
+              target = "# define FMT_USE_CONSTEVAL 1"
+              if target in text:
+                  base_h.write_text(text.replace(target, "# define FMT_USE_CONSTEVAL 0"), encoding="utf-8")
+                  patched += 1
+          print(f"Patched {patched} fmt/base.h file(s)")
+          EOF
+
       - name: Build Geode Mod
         id: build
         uses: geode-sdk/build-geode-mod@main
