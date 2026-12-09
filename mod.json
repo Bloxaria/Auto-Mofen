@@ -13,7 +13,7 @@
 	"description": "Affiche la difficulté, les étoiles/lunes et le mode du niveau sur le menu pause avec position personnalisable.",
 	"settings": {
 		"afficher-etoiles-lunes": {
-			"name": "Afficher étoiles / lunes",
+			"name": "Afficher etoiles / lunes",
 			"description": "Affiche le nombre d'étoiles ou de lunes du niveau sous la difficulté.",
 			"type": "bool",
 			"default": true
@@ -25,7 +25,7 @@
 			"default": true
 		},
 		"mode-deplacement": {
-			"name": "Mode déplacement",
+			"name": "Mode deplacement",
 			"description": "Affiche le contour gris et les 3 boutons au-dessus du widget en pause pour le déplacer.",
 			"type": "bool",
 			"default": false
