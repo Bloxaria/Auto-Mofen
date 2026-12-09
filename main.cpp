@@ -81,10 +81,37 @@ namespace {
         return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
     }
 
+    bool isValidSprite(CCSprite* spr) {
+        if (!spr) return false;
+        auto size = spr->getContentSize();
+        if (size.width <= 1.f || size.height <= 1.f) {
+            return false;
+        }
+        if (auto tex = spr->getTexture()) {
+            auto texSize = tex->getContentSizeInPixels();
+            if (texSize.width <= 1.f || texSize.height <= 1.f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    CCSprite* createValidFrameSprite(char const* name) {
+        if (!name || !*name) return nullptr;
+        auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
+        if (!cache->spriteFrameByName(name)) {
+            return nullptr;
+        }
+        auto spr = CCSprite::createWithSpriteFrameName(name);
+        if (!isValidSprite(spr)) {
+            return nullptr;
+        }
+        return spr;
+    }
+
     CCSprite* firstFrame(std::initializer_list<char const*> frames) {
         for (char const* name : frames) {
-            if (!name) continue;
-            if (auto spr = CCSprite::createWithSpriteFrameName(name)) {
+            if (auto spr = createValidFrameSprite(name)) {
                 return spr;
             }
         }
@@ -92,7 +119,7 @@ namespace {
     }
 
     std::string getDifficultyLabel(GJGameLevel* level) {
-        if (!level) return "HARD\nDEMON";
+        if (!level) return "DEMON";
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
                 case 1: return "EASY\nDEMON";
@@ -115,16 +142,58 @@ namespace {
 
     CCSprite* createDifficultySprite(GJGameLevel* level) {
         if (!level) {
-            return firstFrame({"diffIcon_demon_hard_btn_001.png", "diffIcon_00_btn_001.png"});
+            return firstFrame({
+                "diffIcon_demon_hard_btn_001.png",
+                "demon_hard_001.png",
+                "diffIcon_06_btn_001.png",
+                "diffIcon_00_btn_001.png"
+            });
         }
+
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
-                case 1: return firstFrame({"diffIcon_demon_easy_btn_001.png", "diffIcon_demon_btn_001.png"});
-                case 2: return firstFrame({"diffIcon_demon_medium_btn_001.png", "diffIcon_demon_btn_001.png"});
-                case 3: return firstFrame({"diffIcon_demon_hard_btn_001.png", "diffIcon_demon_btn_001.png"});
-                case 4: return firstFrame({"diffIcon_demon_insane_btn_001.png", "diffIcon_demon_btn_001.png"});
-                case 5: return firstFrame({"diffIcon_demon_extreme_btn_001.png", "diffIcon_demon_btn_001.png"});
-                default: return firstFrame({"diffIcon_demon_btn_001.png"});
+                case 1:
+                    return firstFrame({
+                        "diffIcon_demon_easy_btn_001.png",
+                        "demon_easy_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
+                case 2:
+                    return firstFrame({
+                        "diffIcon_demon_medium_btn_001.png",
+                        "demon_medium_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
+                case 3:
+                    return firstFrame({
+                        "diffIcon_demon_hard_btn_001.png",
+                        "demon_hard_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
+                case 4:
+                    return firstFrame({
+                        "diffIcon_demon_insane_btn_001.png",
+                        "demon_insane_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
+                case 5:
+                    return firstFrame({
+                        "diffIcon_demon_extreme_btn_001.png",
+                        "demon_extreme_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
+                default:
+                    return firstFrame({
+                        "diffIcon_demon_hard_btn_001.png",
+                        "demon_hard_001.png",
+                        "diffIcon_06_btn_001.png",
+                        "diffIcon_00_btn_001.png"
+                    });
             }
         }
 
@@ -137,15 +206,14 @@ namespace {
             case GJDifficulty::Insane: idx = 5; break;
             default: idx = 0; break;
         }
+
         std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", idx);
-        if (auto s = CCSprite::createWithSpriteFrameName(f1.c_str())) return s;
+        if (auto s = createValidFrameSprite(f1.c_str())) return s;
         return firstFrame({"diffIcon_00_btn_001.png"});
     }
 
     CCSprite* createFlameEffectSprite(GJGameLevel* level) {
-        if (!level) {
-            return firstFrame({"mythicEffect_01.png", "epicEffect_01.png"});
-        }
+        if (!level) return nullptr;
         int f = level->m_featured;
         if (f >= 3) {
             return firstFrame({"mythicEffect_01.png", "legendaryEffect_01.png", "epicEffect_01.png", "GJ_epicIcon_001.png"});
