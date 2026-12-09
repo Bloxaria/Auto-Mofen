@@ -2,6 +2,7 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/ui/TextInput.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -11,33 +12,30 @@
 using namespace geode::prelude;
 
 namespace {
-    struct SavedBaseSettings {
-        bool valid = false;
+    struct BaseSettings {
+        bool captured = false;
         bool showPercentage = true;
         bool smoothFix = false;
     };
 
-    struct PercentAction {
+    struct ActionRule {
         float percent = 50.f;
-        // Ce que la ligne va appliquer UNIQUEMENT quand le pourcentage est atteint :
-        bool setShowPercentage = false;
+        bool applyShowPercentage = false;
         bool targetShowPercentage = true;
-
-        bool setSmoothFix = false;
+        bool applySmoothFix = false;
         bool targetSmoothFix = false;
-
-        bool fired = false;
+        bool triggered = false;
     };
 
-    SavedBaseSettings s_baseSettings;
-    std::vector<PercentAction> s_actions;
+    BaseSettings s_base;
+    std::vector<ActionRule> s_rules;
 
-    bool parsePercent(std::string const& text, float& out) {
-        if (text.empty()) return false;
+    bool parsePercentValue(std::string const& raw, float& out) {
+        if (raw.empty()) return false;
         try {
-            size_t pos = 0;
-            float val = std::stof(text, &pos);
-            if (pos != text.size() || !std::isfinite(val)) return false;
+            size_t endIdx = 0;
+            float val = std::stof(raw, &endIdx);
+            if (endIdx != raw.size() || !std::isfinite(val)) return false;
             out = std::clamp(val, 0.f, 100.f);
             return true;
         } catch (...) {
@@ -45,185 +43,182 @@ namespace {
         }
     }
 
-    bool getShowPercentageSetting() {
+    bool readShowPercentage() {
         auto gm = GameManager::sharedState();
-        if (!gm) return true;
-        return gm->getGameVariable("0040");
+        return gm ? gm->getGameVariable("0040") : true;
     }
 
-    void setShowPercentageSetting(bool enabled) {
+    void writeShowPercentage(bool value) {
         auto gm = GameManager::sharedState();
         if (!gm) return;
-        gm->setGameVariable("0040", enabled);
-        if (auto playLayer = PlayLayer::get()) {
-            if (auto pctLabel = playLayer->getChildByIDRecursive("percentage-label")) {
-                pctLabel->setVisible(enabled);
+        gm->setGameVariable("0040", value);
+
+        if (auto play = PlayLayer::get()) {
+            if (auto pctNode = play->getChildByIDRecursive("percentage-label")) {
+                pctNode->setVisible(value);
             }
         }
     }
 
-    bool getSmoothFixSetting() {
+    bool readSmoothFix() {
         auto gm = GameManager::sharedState();
-        if (!gm) return false;
-        return gm->getGameVariable("0023");
+        return gm ? gm->getGameVariable("0023") : false;
     }
 
-    void setSmoothFixSetting(bool enabled) {
+    void writeSmoothFix(bool value) {
         auto gm = GameManager::sharedState();
         if (!gm) return;
-        gm->setGameVariable("0023", enabled);
+        gm->setGameVariable("0023", value);
     }
 
-    void captureBaseSettingsOnce() {
-        if (s_baseSettings.valid) return;
-        s_baseSettings.showPercentage = getShowPercentageSetting();
-        s_baseSettings.smoothFix = getSmoothFixSetting();
-        s_baseSettings.valid = true;
+    void saveBaseOnce() {
+        if (s_base.captured) return;
+        s_base.showPercentage = readShowPercentage();
+        s_base.smoothFix = readSmoothFix();
+        s_base.captured = true;
 
         auto mod = Mod::get();
-        mod->setSavedValue("base_show_percentage", s_baseSettings.showPercentage);
-        mod->setSavedValue("base_smooth_fix", s_baseSettings.smoothFix);
-        mod->setSavedValue("has_saved_base", true);
+        mod->setSavedValue("saved_base_active", true);
+        mod->setSavedValue("saved_base_show_pct", s_base.showPercentage);
+        mod->setSavedValue("saved_base_smooth_fix", s_base.smoothFix);
     }
 
-    void restoreBaseSettings() {
+    void restoreBaseNow() {
         auto mod = Mod::get();
-        bool hasSaved = mod->getSavedValue<bool>("has_saved_base", false);
+        bool hasSaved = mod->getSavedValue<bool>("saved_base_active", false);
 
-        bool targetPct = s_baseSettings.valid
-            ? s_baseSettings.showPercentage
-            : mod->getSavedValue<bool>("base_show_percentage", true);
+        bool targetPct = s_base.captured
+            ? s_base.showPercentage
+            : mod->getSavedValue<bool>("saved_base_show_pct", true);
 
-        bool targetSmooth = s_baseSettings.valid
-            ? s_baseSettings.smoothFix
-            : mod->getSavedValue<bool>("base_smooth_fix", false);
+        bool targetSmooth = s_base.captured
+            ? s_base.smoothFix
+            : mod->getSavedValue<bool>("saved_base_smooth_fix", false);
 
-        if (hasSaved || s_baseSettings.valid) {
-            setShowPercentageSetting(targetPct);
-            setSmoothFixSetting(targetSmooth);
+        if (hasSaved || s_base.captured) {
+            writeShowPercentage(targetPct);
+            writeSmoothFix(targetSmooth);
         }
 
-        for (auto& act : s_actions) {
-            act.fired = false;
-        }
-    }
-
-    // Appelée UNIQUEMENT quand currentPct >= act.percent
-    void applyActionAtPercent(PercentAction& act) {
-        if (act.setShowPercentage) {
-            setShowPercentageSetting(act.targetShowPercentage);
-        }
-        if (act.setSmoothFix) {
-            setSmoothFixSetting(act.targetSmoothFix);
+        for (auto& r : s_rules) {
+            r.triggered = false;
         }
     }
 
-    class LineSettingsPopup : public geode::Popup {
+    void executeRuleAtPercent(ActionRule& rule) {
+        if (rule.applyShowPercentage) {
+            writeShowPercentage(rule.targetShowPercentage);
+        }
+        if (rule.applySmoothFix) {
+            writeSmoothFix(rule.targetSmoothFix);
+        }
+    }
+
+    class RuleParamsPopup : public geode::Popup {
     protected:
-        size_t m_index = 0;
-        CCMenuItemToggler* m_enablePctToggle = nullptr;
-        CCMenuItemToggler* m_pctValToggle = nullptr;
-        CCMenuItemToggler* m_enableSmoothToggle = nullptr;
-        CCMenuItemToggler* m_smoothValToggle = nullptr;
+        size_t m_ruleIndex = 0;
 
         bool setup() override {
-            this->setTitle("Parametres GD au %");
-            auto center = m_mainLayer->getContentSize() / 2.f;
+            this->setTitle("Parametres au %");
+            auto size = m_mainLayer->getContentSize();
+            float cx = size.width / 2.f;
 
-            bool enPct = (m_index < s_actions.size()) ? s_actions[m_index].setShowPercentage : false;
-            bool valPct = (m_index < s_actions.size()) ? s_actions[m_index].targetShowPercentage : true;
-            bool enSmooth = (m_index < s_actions.size()) ? s_actions[m_index].setSmoothFix : false;
-            bool valSmooth = (m_index < s_actions.size()) ? s_actions[m_index].targetSmoothFix : false;
+            if (m_ruleIndex >= s_rules.size()) return true;
+            auto& rule = s_rules[m_ruleIndex];
 
-            // Ligne 1 : Show Percentage (activer le reglage / valeur cible)
-            auto lbl1 = CCLabelBMFont::create("Show % (Actif / Etat)", "bigFont.fnt");
-            lbl1->setPosition({center.x - 55.f, center.y + 25.f});
-            lbl1->setScale(0.36f);
-            m_mainLayer->addChild(lbl1);
+            auto header1 = CCLabelBMFont::create("Show % (Actif / Valeur)", "bigFont.fnt");
+            header1->setPosition({cx - 50.f, size.height - 62.f});
+            header1->setScale(0.36f);
+            m_mainLayer->addChild(header1);
 
-            // Ligne 2 : Smooth Fix (activer le reglage / valeur cible)
-            auto lbl2 = CCLabelBMFont::create("Smooth Fix (Actif / Etat)", "bigFont.fnt");
-            lbl2->setPosition({center.x - 55.f, center.y - 15.f});
-            lbl2->setScale(0.36f);
-            m_mainLayer->addChild(lbl2);
+            auto header2 = CCLabelBMFont::create("Smooth Fix (Actif / Valeur)", "bigFont.fnt");
+            header2->setPosition({cx - 50.f, size.height - 102.f});
+            header2->setScale(0.36f);
+            m_mainLayer->addChild(header2);
 
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             m_mainLayer->addChild(menu);
 
-            m_enablePctToggle = CCMenuItemToggler::create(
-                CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png"),
-                CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png"),
-                this,
-                menu_selector(LineSettingsPopup::onToggleEnablePct)
-            );
-            m_enablePctToggle->setPosition({center.x + 65.f, center.y + 25.f});
-            m_enablePctToggle->toggle(enPct);
-            menu->addChild(m_enablePctToggle);
+            auto makeCheck = [](bool initial) {
+                auto spr = CCSprite::createWithSpriteFrameName(
+                    initial ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
+                );
+                return spr;
+            };
 
-            m_pctValToggle = CCMenuItemToggler::create(
-                CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png"),
-                CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png"),
-                this,
-                menu_selector(LineSettingsPopup::onTogglePctVal)
-            );
-            m_pctValToggle->setPosition({center.x + 105.f, center.y + 25.f});
-            m_pctValToggle->toggle(valPct);
-            menu->addChild(m_pctValToggle);
+            // Toggle 1A : activer le changement de Show % au pourcentage
+            auto enPctSpr = makeCheck(rule.applyShowPercentage);
+            auto enPctBtn = CCMenuItemExt::createSpriteExtra(enPctSpr, [this, enPctBtnPtr = static_cast<CCMenuItemSpriteExtra*>(nullptr)](auto) mutable {
+                if (m_ruleIndex >= s_rules.size()) return;
+                auto& r = s_rules[m_ruleIndex];
+                r.applyShowPercentage = !r.applyShowPercentage;
+            });
+            enPctBtn->setPosition({cx + 72.f, size.height - 62.f});
+            enPctBtn->setCallback([this, enPctBtn](CCObject*) {
+                if (m_ruleIndex >= s_rules.size()) return;
+                auto& r = s_rules[m_ruleIndex];
+                r.applyShowPercentage = !r.applyShowPercentage;
+                enPctBtn->setNormalImage(CCSprite::createWithSpriteFrameName(
+                    r.applyShowPercentage ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
+                ));
+                enPctBtn->updateSprite();
+            });
+            menu->addChild(enPctBtn);
 
-            m_enableSmoothToggle = CCMenuItemToggler::create(
-                CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png"),
-                CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png"),
-                this,
-                menu_selector(LineSettingsPopup::onToggleEnableSmooth)
-            );
-            m_enableSmoothToggle->setPosition({center.x + 65.f, center.y - 15.f});
-            m_enableSmoothToggle->toggle(enSmooth);
-            menu->addChild(m_enableSmoothToggle);
+            // Toggle 1B : valeur cible de Show % (ON/OFF)
+            auto valPctSpr = makeCheck(rule.targetShowPercentage);
+            auto valPctBtn = CCMenuItemExt::createSpriteExtra(valPctSpr, [](auto) {});
+            valPctBtn->setPosition({cx + 112.f, size.height - 62.f});
+            valPctBtn->setCallback([this, valPctBtn](CCObject*) {
+                if (m_ruleIndex >= s_rules.size()) return;
+                auto& r = s_rules[m_ruleIndex];
+                r.targetShowPercentage = !r.targetShowPercentage;
+                valPctBtn->setNormalImage(CCSprite::createWithSpriteFrameName(
+                    r.targetShowPercentage ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
+                ));
+                valPctBtn->updateSprite();
+            });
+            menu->addChild(valPctBtn);
 
-            m_smoothValToggle = CCMenuItemToggler::create(
-                CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png"),
-                CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png"),
-                this,
-                menu_selector(LineSettingsPopup::onToggleSmoothVal)
-            );
-            m_smoothValToggle->setPosition({center.x + 105.f, center.y - 15.f});
-            m_smoothValToggle->toggle(valSmooth);
-            menu->addChild(m_smoothValToggle);
+            // Toggle 2A : activer le changement de Smooth Fix au pourcentage
+            auto enSmSpr = makeCheck(rule.applySmoothFix);
+            auto enSmBtn = CCMenuItemExt::createSpriteExtra(enSmSpr, [](auto) {});
+            enSmBtn->setPosition({cx + 72.f, size.height - 102.f});
+            enSmBtn->setCallback([this, enSmBtn](CCObject*) {
+                if (m_ruleIndex >= s_rules.size()) return;
+                auto& r = s_rules[m_ruleIndex];
+                r.applySmoothFix = !r.applySmoothFix;
+                enSmBtn->setNormalImage(CCSprite::createWithSpriteFrameName(
+                    r.applySmoothFix ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
+                ));
+                enSmBtn->updateSprite();
+            });
+            menu->addChild(enSmBtn);
+
+            // Toggle 2B : valeur cible de Smooth Fix (ON/OFF)
+            auto valSmSpr = makeCheck(rule.targetSmoothFix);
+            auto valSmBtn = CCMenuItemExt::createSpriteExtra(valSmSpr, [](auto) {});
+            valSmBtn->setPosition({cx + 112.f, size.height - 102.f});
+            valSmBtn->setCallback([this, valSmBtn](CCObject*) {
+                if (m_ruleIndex >= s_rules.size()) return;
+                auto& r = s_rules[m_ruleIndex];
+                r.targetSmoothFix = !r.targetSmoothFix;
+                valSmBtn->setNormalImage(CCSprite::createWithSpriteFrameName(
+                    r.targetSmoothFix ? "GJ_checkOn_001.png" : "GJ_checkOff_001.png"
+                ));
+                valSmBtn->updateSprite();
+            });
+            menu->addChild(valSmBtn);
 
             return true;
         }
 
-        // Ne modifie PAS le jeu tout de suite : enregistre juste le choix pour le % cible
-        void onToggleEnablePct(CCObject*) {
-            if (m_index < s_actions.size() && m_enablePctToggle) {
-                s_actions[m_index].setShowPercentage = !m_enablePctToggle->isToggled();
-            }
-        }
-
-        void onTogglePctVal(CCObject*) {
-            if (m_index < s_actions.size() && m_pctValToggle) {
-                s_actions[m_index].targetShowPercentage = !m_pctValToggle->isToggled();
-            }
-        }
-
-        void onToggleEnableSmooth(CCObject*) {
-            if (m_index < s_actions.size() && m_enableSmoothToggle) {
-                s_actions[m_index].setSmoothFix = !m_enableSmoothToggle->isToggled();
-            }
-        }
-
-        void onToggleSmoothVal(CCObject*) {
-            if (m_index < s_actions.size() && m_smoothValToggle) {
-                s_actions[m_index].targetSmoothFix = !m_smoothValToggle->isToggled();
-            }
-        }
-
     public:
-        static LineSettingsPopup* create(size_t index) {
-            auto ret = new LineSettingsPopup();
-            ret->m_index = index;
-            if (ret && ret->initAnchored(305.f, 180.f)) {
+        static RuleParamsPopup* create(size_t index) {
+            auto ret = new RuleParamsPopup();
+            ret->m_ruleIndex = index;
+            if (ret && ret->initAnchored(310.f, 185.f)) {
                 ret->autorelease();
                 return ret;
             }
@@ -232,134 +227,114 @@ namespace {
         }
     };
 
-    class ActionsMenuPopup : public geode::Popup {
+    class ActionsMainPopup : public geode::Popup {
     protected:
-        CCNode* m_listContainer = nullptr;
-        size_t m_pendingDeleteIndex = 0;
+        CCNode* m_rowsNode = nullptr;
 
         bool setup() override {
-            this->setTitle("Menu d'actions %");
+            this->setTitle("Actions %");
             auto size = m_mainLayer->getContentSize();
 
             auto topMenu = CCMenu::create();
             topMenu->setPosition({0.f, 0.f});
             m_mainLayer->addChild(topMenu);
 
-            auto plusSprite = ButtonSprite::create("+", "goldFont.fnt", "GJ_button_01.png", 0.65f);
-            auto plusBtn = CCMenuItemSpriteExtra::create(
-                plusSprite, this, menu_selector(ActionsMenuPopup::onAddLine)
-            );
-            plusBtn->setPosition({size.width - 32.f, size.height - 32.f});
+            auto plusSpr = ButtonSprite::create("+", "goldFont.fnt", "GJ_button_01.png", 0.65f);
+            auto plusBtn = CCMenuItemExt::createSpriteExtra(plusSpr, [this](CCObject*) {
+                if (s_rules.size() >= 6) return;
+                ActionRule r;
+                r.percent = 50.f;
+                r.applyShowPercentage = false;
+                r.targetShowPercentage = readShowPercentage();
+                r.applySmoothFix = false;
+                r.targetSmoothFix = readSmoothFix();
+                r.triggered = false;
+                s_rules.push_back(r);
+                this->refreshRows();
+            });
+            plusBtn->setPosition({size.width - 30.f, size.height - 30.f});
             topMenu->addChild(plusBtn);
 
-            m_listContainer = CCNode::create();
-            m_listContainer->setPosition({0.f, 0.f});
-            m_mainLayer->addChild(m_listContainer);
+            m_rowsNode = CCNode::create();
+            m_rowsNode->setPosition({0.f, 0.f});
+            m_mainLayer->addChild(m_rowsNode);
 
-            rebuildLines();
+            refreshRows();
             return true;
         }
 
-        void rebuildLines() {
-            m_listContainer->removeAllChildren();
+        void refreshRows() {
+            m_rowsNode->removeAllChildren();
             auto size = m_mainLayer->getContentSize();
 
-            auto menu = CCMenu::create();
-            menu->setPosition({0.f, 0.f});
-            m_listContainer->addChild(menu);
+            auto rowMenu = CCMenu::create();
+            rowMenu->setPosition({0.f, 0.f});
+            m_rowsNode->addChild(rowMenu);
 
-            float startY = size.height - 68.f;
-            float rowStep = 34.f;
+            float topY = size.height - 68.f;
+            float stepY = 34.f;
 
-            for (size_t i = 0; i < s_actions.size(); ++i) {
-                float y = startY - static_cast<float>(i) * rowStep;
+            for (size_t i = 0; i < s_rules.size(); ++i) {
+                float y = topY - static_cast<float>(i) * stepY;
 
-                auto pctLabel = CCLabelBMFont::create(
-                    fmt::format("{:.0f}%", s_actions[i].percent).c_str(),
+                auto pctLbl = CCLabelBMFont::create(
+                    fmt::format("{:.0f}%", s_rules[i].percent).c_str(),
                     "bigFont.fnt"
                 );
-                pctLabel->setPosition({48.f, y});
-                pctLabel->setScale(0.45f);
-                m_listContainer->addChild(pctLabel);
+                pctLbl->setPosition({45.f, y});
+                pctLbl->setScale(0.45f);
+                m_rowsNode->addChild(pctLbl);
 
-                auto input = TextInput::create(58.f, "%", "bigFont.fnt");
+                auto input = TextInput::create(56.f, "%", "bigFont.fnt");
                 input->setFilter("0123456789.");
                 input->setMaxCharCount(5);
-                input->setString(fmt::format("{:.0f}", s_actions[i].percent));
-                input->setPosition({105.f, y});
-                input->setTag(static_cast<int>(i));
-                input->setCallback([i](std::string const& txt) {
+                input->setString(fmt::format("{:.0f}", s_rules[i].percent));
+                input->setPosition({102.f, y});
+                input->setCallback([i](std::string const& text) {
                     float parsed = 0.f;
-                    if (i < s_actions.size() && parsePercent(txt, parsed)) {
-                        s_actions[i].percent = parsed;
-                        s_actions[i].fired = false;
+                    if (i < s_rules.size() && parsePercentValue(text, parsed)) {
+                        s_rules[i].percent = parsed;
+                        s_rules[i].triggered = false;
                     }
                 });
-                m_listContainer->addChild(input);
+                m_rowsNode->addChild(input);
 
-                auto paramSprite = ButtonSprite::create("Param", "goldFont.fnt", "GJ_button_04.png", 0.5f);
-                auto paramBtn = CCMenuItemSpriteExtra::create(
-                    paramSprite, this, menu_selector(ActionsMenuPopup::onOpenLineSettings)
-                );
-                paramBtn->setTag(static_cast<int>(i));
-                paramBtn->setPosition({178.f, y});
-                menu->addChild(paramBtn);
-
-                auto delSprite = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.5f);
-                auto delBtn = CCMenuItemSpriteExtra::create(
-                    delSprite, this, menu_selector(ActionsMenuPopup::onAskDeleteLine)
-                );
-                delBtn->setTag(static_cast<int>(i));
-                delBtn->setPosition({238.f, y});
-                menu->addChild(delBtn);
-            }
-        }
-
-        void onAddLine(CCObject*) {
-            if (s_actions.size() >= 6) return;
-            PercentAction act;
-            act.percent = 50.f;
-            act.setShowPercentage = false;
-            act.targetShowPercentage = getShowPercentageSetting();
-            act.setSmoothFix = false;
-            act.targetSmoothFix = getSmoothFixSetting();
-            act.fired = false;
-            s_actions.push_back(act);
-            rebuildLines();
-        }
-
-        void onOpenLineSettings(CCObject* sender) {
-            if (!sender) return;
-            size_t idx = static_cast<size_t>(sender->getTag());
-            if (idx >= s_actions.size()) return;
-            if (auto popup = LineSettingsPopup::create(idx)) {
-                popup->show();
-            }
-        }
-
-        void onAskDeleteLine(CCObject* sender) {
-            if (!sender) return;
-            m_pendingDeleteIndex = static_cast<size_t>(sender->getTag());
-            if (m_pendingDeleteIndex >= s_actions.size()) return;
-
-            geode::createQuickPopup(
-                "Confirmation",
-                "Voulez-vous vraiment supprimer cette ligne ?",
-                "Non",
-                "Oui",
-                [this](auto, bool btn2) {
-                    if (btn2 && m_pendingDeleteIndex < s_actions.size()) {
-                        s_actions.erase(s_actions.begin() + static_cast<ptrdiff_t>(m_pendingDeleteIndex));
-                        this->rebuildLines();
+                auto paramSpr = ButtonSprite::create("Param", "goldFont.fnt", "GJ_button_04.png", 0.5f);
+                auto paramBtn = CCMenuItemExt::createSpriteExtra(paramSpr, [i](CCObject*) {
+                    if (i < s_rules.size()) {
+                        if (auto popup = RuleParamsPopup::create(i)) {
+                            popup->show();
+                        }
                     }
-                }
-            );
+                });
+                paramBtn->setPosition({176.f, y});
+                rowMenu->addChild(paramBtn);
+
+                auto delSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.5f);
+                auto delBtn = CCMenuItemExt::createSpriteExtra(delSpr, [this, i](CCObject*) {
+                    if (i >= s_rules.size()) return;
+                    geode::createQuickPopup(
+                        "Confirmation",
+                        "Supprimer cette ligne ?",
+                        "Non",
+                        "Oui",
+                        [this, i](auto, bool confirmed) {
+                            if (confirmed && i < s_rules.size()) {
+                                s_rules.erase(s_rules.begin() + static_cast<ptrdiff_t>(i));
+                                this->refreshRows();
+                            }
+                        }
+                    );
+                });
+                delBtn->setPosition({238.f, y});
+                rowMenu->addChild(delBtn);
+            }
         }
 
     public:
-        static ActionsMenuPopup* create() {
-            auto ret = new ActionsMenuPopup();
-            if (ret && ret->initAnchored(280.f, 265.f)) {
+        static ActionsMainPopup* create() {
+            auto ret = new ActionsMainPopup();
+            if (ret && ret->initAnchored(285.f, 270.f)) {
                 ret->autorelease();
                 return ret;
             }
@@ -369,67 +344,64 @@ namespace {
     };
 }
 
-class $modify(CustomPauseLayer, PauseLayer) {
+class $modify(ModPauseHook, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-        auto sprite = ButtonSprite::create("Actions %", "goldFont.fnt", "GJ_button_06.png", 0.65f);
-        auto btn = CCMenuItemSpriteExtra::create(
-            sprite, this, menu_selector(CustomPauseLayer::onOpenActions)
-        );
+        auto spr = ButtonSprite::create("Actions %", "goldFont.fnt", "GJ_button_01.png", 0.65f);
+        auto btn = CCMenuItemExt::createSpriteExtra(spr, [](CCObject*) {
+            if (auto popup = ActionsMainPopup::create()) {
+                popup->show();
+            }
+        });
 
         auto menu = CCMenu::create();
-        menu->setPosition({winSize.width - 80.f, winSize.height - 35.f});
+        menu->setID("auto-param-change-menu"_spr);
+        menu->setPosition({winSize.width * 0.5f, winSize.height - 32.f});
         menu->addChild(btn);
-        this->addChild(menu, 100);
-    }
-
-    void onOpenActions(CCObject*) {
-        if (auto popup = ActionsMenuPopup::create()) {
-            popup->show();
-        }
+        this->addChild(menu, 999);
     }
 
     void onQuit(CCObject* sender) {
-        restoreBaseSettings();
+        restoreBaseNow();
         PauseLayer::onQuit(sender);
     }
 };
 
-class $modify(CustomPlayLayer, PlayLayer) {
+class $modify(ModPlayHook, PlayLayer) {
     bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        captureBaseSettingsOnce();
-        restoreBaseSettings();
+        saveBaseOnce();
+        restoreBaseNow();
         return PlayLayer::init(level, useReplay, dontCreateObjects);
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
-        restoreBaseSettings();
+        restoreBaseNow();
     }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
 
         if (!m_player1) return;
-        float currentPct = this->getCurrentPercent();
+        float pct = this->getCurrentPercent();
 
-        for (auto& act : s_actions) {
-            if (!act.fired && currentPct >= act.percent) {
-                act.fired = true;
-                applyActionAtPercent(act);
+        for (auto& rule : s_rules) {
+            if (!rule.triggered && pct >= rule.percent) {
+                rule.triggered = true;
+                executeRuleAtPercent(rule);
             }
         }
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* reason) {
         PlayLayer::destroyPlayer(player, reason);
-        restoreBaseSettings();
+        restoreBaseNow();
     }
 
     void levelComplete() {
-        restoreBaseSettings();
+        restoreBaseNow();
         PlayLayer::levelComplete();
     }
 };
