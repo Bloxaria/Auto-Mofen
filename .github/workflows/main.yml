@@ -21,7 +21,6 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android64
-          configure-args: '-DFMT_ENFORCE_COMPILE_STRING=0 -DCMAKE_CXX_FLAGS="-DFMT_STRING(s)=(s)"'
 
       - name: Upload .geode artifact
         uses: actions/upload-artifact@v4
