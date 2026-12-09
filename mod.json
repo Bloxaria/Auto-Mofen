@@ -7,7 +7,7 @@
 	"name": "pause difficulty",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "Affiche l'image de difficulté avec flammes, étoiles/lunes avec icône et CLASSIC/PLATFORMER dans PauseLayer.",
+	"description": "Affiche l'icône de difficulté avec flammes, étoiles/lunes et PLAT./CLASSIC de manière compacte dans PauseLayer.",
 	"settings": {
 		"deplacement-configurer": {
 			"type": "bool",
