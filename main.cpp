@@ -141,48 +141,69 @@ namespace {
     }
 
     CCNode* createDifficultyVisual(GJGameLevel* level) {
-        int diffValue = 0;
-        if (!level) {
-            diffValue = 6;
-        } else if (level->m_demon > 0) {
-            switch (level->m_demonDifficulty) {
-                case 1: diffValue = 7; break;
-                case 2: diffValue = 8; break;
-                case 3: diffValue = 9; break;
-                case 4: diffValue = 10; break;
-                case 5: diffValue = 6; break;
-                default: diffValue = 6; break;
+        if (!level || level->m_demon > 0) {
+            int demonDiff = level ? level->m_demonDifficulty : 3;
+            switch (demonDiff) {
+                case 1:
+                    if (auto s = firstFrame({"diffIcon_demon_easy_btn_001.png", "demon_easy_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
+                case 2:
+                    if (auto s = firstFrame({"diffIcon_demon_medium_btn_001.png", "demon_medium_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
+                case 3:
+                    if (auto s = firstFrame({"diffIcon_demon_hard_btn_001.png", "demon_hard_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
+                case 4:
+                    if (auto s = firstFrame({"diffIcon_demon_insane_btn_001.png", "demon_insane_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
+                case 5:
+                    if (auto s = firstFrame({"diffIcon_demon_extreme_btn_001.png", "demon_extreme_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
+                default:
+                    if (auto s = firstFrame({"diffIcon_demon_hard_btn_001.png", "demon_hard_001.png", "diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
+                        s->setScale(0.70f);
+                        return s;
+                    }
+                    break;
             }
-        } else {
+        }
+
+        int idx = 0;
+        if (level) {
             switch (level->m_difficulty) {
-                case GJDifficulty::Easy: diffValue = 1; break;
-                case GJDifficulty::Normal: diffValue = 2; break;
-                case GJDifficulty::Hard: diffValue = 3; break;
-                case GJDifficulty::Harder: diffValue = 4; break;
-                case GJDifficulty::Insane: diffValue = 5; break;
-                default: diffValue = 0; break;
+                case GJDifficulty::Easy: idx = 1; break;
+                case GJDifficulty::Normal: idx = 2; break;
+                case GJDifficulty::Hard: idx = 3; break;
+                case GJDifficulty::Harder: idx = 4; break;
+                case GJDifficulty::Insane: idx = 5; break;
+                default: idx = 0; break;
             }
         }
 
-        if (auto diffSpr = GJDifficultySprite::create(diffValue, GJDifficultyName::Short)) {
-            if (isValidSprite(diffSpr)) {
-                diffSpr->setScale(0.75f);
-                return diffSpr;
-            }
+        std::string f1 = fmt::format("diffIcon_{:02d}_btn_001.png", idx);
+        if (auto s = createValidFrameSprite(f1.c_str())) {
+            s->setScale(0.70f);
+            return s;
         }
-
-        if (level && level->m_demon > 0) {
-            if (auto s = firstFrame({"diffIcon_06_btn_001.png", "diffIcon_00_btn_001.png"})) {
-                s->setScale(0.70f);
-                return s;
-            }
-        }
-
         if (auto fallback = firstFrame({"diffIcon_00_btn_001.png"})) {
             fallback->setScale(0.70f);
             return fallback;
         }
-
         return CCNode::create();
     }
 
