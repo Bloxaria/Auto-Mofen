@@ -1,6 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
-#include <Geode/ui/GeodeUI.hpp>
+#include <Geode/loader/SettingEvent.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +17,27 @@ namespace {
         bool showModeType = true;
     };
 
+    CCNode* findPauseLayerRecursive(CCNode* node) {
+        if (!node) return nullptr;
+        if (dynamic_cast<PauseLayer*>(node)) return node;
+        auto children = node->getChildren();
+        if (!children) return nullptr;
+        for (unsigned int i = 0; i < children->count(); ++i) {
+            if (auto child = static_cast<CCNode*>(children->objectAtIndex(i))) {
+                if (auto found = findPauseLayerRecursive(child)) {
+                    return found;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    PauseLayer* getActivePauseLayer() {
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+        if (!scene) return nullptr;
+        return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
+    }
+
     PlacementConfig getPlacement() {
         auto mod = Mod::get();
         auto winSize = CCDirector::sharedDirector()->getWinSize();
@@ -25,8 +46,8 @@ namespace {
         cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
         cfg.x = mod->getSavedValue<float>("pos_x", winSize.width - 22.f);
         cfg.y = mod->getSavedValue<float>("pos_y", winSize.height * 0.46f);
-        cfg.showStarsOrMoons = mod->getSavedValue<bool>("show_stars_moons", true);
-        cfg.showModeType = mod->getSavedValue<bool>("show_mode_type", true);
+        cfg.showStarsOrMoons = mod->getSettingValue<bool>("show-stars-moons");
+        cfg.showModeType = mod->getSettingValue<bool>("show-mode-type");
 
         if (!cfg.initialized) {
             cfg.x = winSize.width - 22.f;
@@ -40,19 +61,8 @@ namespace {
         mod->setSavedValue("pos_initialized", true);
         mod->setSavedValue("pos_x", cfg.x);
         mod->setSavedValue("pos_y", cfg.y);
-        mod->setSavedValue("show_stars_moons", cfg.showStarsOrMoons);
-        mod->setSavedValue("show_mode_type", cfg.showModeType);
-    }
-
-    void resetPlacementToDefault() {
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-        PlacementConfig def;
-        def.initialized = true;
-        def.x = winSize.width - 22.f;
-        def.y = winSize.height * 0.46f;
-        def.showStarsOrMoons = true;
-        def.showModeType = true;
-        savePlacement(def);
+        mod->setSettingValue("show-stars-moons", cfg.showStarsOrMoons);
+        mod->setSettingValue("show-mode-type", cfg.showModeType);
     }
 
     CCSprite* createDifficultyFaceSprite(GJGameLevel* level) {
@@ -94,7 +104,6 @@ namespace {
     CCSprite* createFeatureEffectSprite(GJGameLevel* level) {
         if (!level) return nullptr;
 
-        // m_featured / m_isEpic selon les champs disponibles sur GJGameLevel
         int featured = level->m_featured;
         if (featured >= 3) {
             if (auto s = CCSprite::createWithSpriteFrameName("mythicEffect_01.png")) return s;
@@ -117,7 +126,6 @@ namespace {
 
         float curY = 0.f;
 
-        // 1. Image de difficulté + effet autour (Epic / Legendary / Mythic si présent)
         auto diffNode = CCNode::create();
         diffNode->setPosition({-28.f, 24.f});
 
@@ -134,7 +142,6 @@ namespace {
         root->addChild(diffNode);
         curY = -12.f;
 
-        // 2. X stars ou X moons avec l'icône étoile / lune
         if (cfg.showStarsOrMoons) {
             bool isPlatformer = level && level->isPlatformer();
             int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
@@ -171,7 +178,6 @@ namespace {
             curY -= 16.f;
         }
 
-        // 3. CLASSIC ou PLATFORMER
         if (cfg.showModeType) {
             bool isPlatformer = level && level->isPlatformer();
             auto modeLbl = CCLabelBMFont::create(
@@ -187,7 +193,6 @@ namespace {
         return root;
     }
 
-    // Superposition plein écran au-dessus de PauseLayer (y compris les autres mods)
     class PlacementEditorOverlay : public CCLayer {
     protected:
         PlacementConfig m_draftCfg;
@@ -195,7 +200,7 @@ namespace {
         CCNode* m_previewNode = nullptr;
         CCScale9Sprite* m_dragBox = nullptr;
         bool m_dragging = false;
-        CCPoint m_dragOffset = {0.f, 0.f};
+        CCPoint m_dragOffset = ccp(0.f, 0.f);
         CCMenuItemSpriteExtra* m_starsChkBtn = nullptr;
         CCMenuItemSpriteExtra* m_modeChkBtn = nullptr;
 
@@ -238,7 +243,6 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            // Grosse case / zone déplaçable autour de l'affichage des infos
             m_dragBox = CCScale9Sprite::create("GJ_square07.png");
             m_dragBox->setContentSize({108.f, 88.f});
             m_dragBox->setOpacity(175);
@@ -256,7 +260,6 @@ namespace {
             menu->setPosition({0.f, 0.f});
             this->addChild(menu, 20);
 
-            // Bouton recommencer (reset position native) en haut à gauche
             auto resetSpr = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
             if (!resetSpr) {
                 resetSpr = ButtonSprite::create("Reset", "goldFont.fnt", "GJ_button_06.png", 0.55f);
@@ -273,11 +276,10 @@ namespace {
             resetBtn->setPosition({34.f, winSize.height - 34.f});
             menu->addChild(resetBtn);
 
-            // Bouton OK pour confirmer l'emplacement et les options
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.65f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 savePlacement(m_draftCfg);
-                if (auto pause = PauseLayer::get()) {
+                if (auto pause = getActivePauseLayer()) {
                     if (auto old = pause->getChildByID("level-info-widget"_spr)) {
                         old->removeFromParent();
                     }
@@ -288,7 +290,6 @@ namespace {
             okBtn->setPosition({winSize.width * 0.5f - 45.f, 34.f});
             menu->addChild(okBtn);
 
-            // Bouton Croix pour annuler sans enregistrer
             auto cancelSpr = CCSprite::createWithSpriteFrameName("GJ_closeBtn_001.png");
             if (!cancelSpr) {
                 cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.6f);
@@ -299,7 +300,6 @@ namespace {
             cancelBtn->setPosition({winSize.width * 0.5f + 45.f, 34.f});
             menu->addChild(cancelBtn);
 
-            // Deux cases à cocher (cochées de base)
             auto starsLbl = CCLabelBMFont::create("Afficher les etoiles/lunes du niveau", "bigFont.fnt");
             starsLbl->setAnchorPoint({0.f, 0.5f});
             starsLbl->setScale(0.32f);
@@ -344,10 +344,9 @@ namespace {
         bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
             if (!m_dragBox) return false;
             CCPoint local = this->convertToNodeSpace(touch->getLocation());
-            CCRect boxRect = m_dragBox->boundingBox();
-            if (boxRect.containsPoint(local)) {
+            if (m_dragBox->boundingBox().containsPoint(local)) {
                 m_dragging = true;
-                m_dragOffset = {m_draftCfg.x - local.x, m_draftCfg.y - local.y};
+                m_dragOffset = ccp(m_draftCfg.x - local.x, m_draftCfg.y - local.y);
                 return true;
             }
             return false;
@@ -382,6 +381,21 @@ namespace {
             return nullptr;
         }
     };
+
+    void openPlacementEditorIfPossible() {
+        auto scene = CCDirector::sharedDirector()->getRunningScene();
+        if (!scene) return;
+
+        if (scene->getChildByID("placement-editor-overlay"_spr)) return;
+
+        auto playLayer = PlayLayer::get();
+        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+
+        if (auto overlay = PlacementEditorOverlay::create(level)) {
+            overlay->setID("placement-editor-overlay"_spr);
+            scene->addChild(overlay, 9999);
+        }
+    }
 }
 
 class $modify(CustomPauseInfoLayer, PauseLayer) {
@@ -400,14 +414,33 @@ class $modify(CustomPauseInfoLayer, PauseLayer) {
     }
 };
 
-// Hook global sur CCScene pour ouvrir l'éditeur de placement par-dessus PauseLayer
-// (y compris les éléments ajoutés par les autres mods)
-#include <Geode/modify/CCScene.hpp>
-class $modify(EditorSceneHook, CCScene) {
-    // Optionnel : déclenchable aussi depuis l'overlay de Geode via un bouton dédié
-};
-
 $execute {
-    // Permet d'ouvrir l'éditeur de déplacement directement quand on est dans PauseLayer
-    // via le raccourci ou l'interface du mod.
+    listenForSettingChanges<bool>("config-placement", [](bool enabled) {
+        if (enabled) {
+            Mod::get()->setSettingValue("config-placement", false);
+            openPlacementEditorIfPossible();
+        }
+    });
+
+    listenForSettingChanges<bool>("show-stars-moons", [](bool) {
+        if (auto pause = getActivePauseLayer()) {
+            if (auto old = pause->getChildByID("level-info-widget"_spr)) {
+                old->removeFromParent();
+            }
+            auto playLayer = PlayLayer::get();
+            GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+            pause->addChild(buildLevelInfoWidget(level, getPlacement()), 25);
+        }
+    });
+
+    listenForSettingChanges<bool>("show-mode-type", [](bool) {
+        if (auto pause = getActivePauseLayer()) {
+            if (auto old = pause->getChildByID("level-info-widget"_spr)) {
+                old->removeFromParent();
+            }
+            auto playLayer = PlayLayer::get();
+            GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+            pause->addChild(buildLevelInfoWidget(level, getPlacement()), 25);
+        }
+    });
 }
