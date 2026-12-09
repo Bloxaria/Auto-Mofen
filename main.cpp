@@ -37,10 +37,10 @@ namespace {
         }
 
         try {
-            size_t endIdx = 0;
-            float value = std::stof(raw, &endIdx);
+            size_t end = 0;
+            float value = std::stof(raw, &end);
 
-            if (endIdx != raw.size() || !std::isfinite(value)) {
+            if (end != raw.size() || !std::isfinite(value)) {
                 return false;
             }
 
@@ -53,38 +53,40 @@ namespace {
     }
 
     bool readShowPercentage() {
-        auto gm = GameManager::sharedState();
-        return gm ? gm->getGameVariable("0040") : true;
+        auto gameManager = GameManager::sharedState();
+        return gameManager
+            ? gameManager->getGameVariable("0040")
+            : true;
     }
 
     void writeShowPercentage(bool value) {
-        auto gm = GameManager::sharedState();
-        if (!gm) {
+        auto gameManager = GameManager::sharedState();
+        if (!gameManager) {
             return;
         }
 
-        gm->setGameVariable("0040", value);
+        gameManager->setGameVariable("0040", value);
 
-        if (auto play = PlayLayer::get()) {
-            if (auto percentageLabel =
-                    play->getChildByIDRecursive("percentage-label")) {
-                percentageLabel->setVisible(value);
+        if (auto playLayer = PlayLayer::get()) {
+            if (auto label =
+                    playLayer->getChildByIDRecursive("percentage-label")) {
+                label->setVisible(value);
             }
         }
     }
 
     bool readSmoothFix() {
-        auto gm = GameManager::sharedState();
-        return gm ? gm->getGameVariable("0023") : false;
+        auto gameManager = GameManager::sharedState();
+        return gameManager
+            ? gameManager->getGameVariable("0023")
+            : false;
     }
 
     void writeSmoothFix(bool value) {
-        auto gm = GameManager::sharedState();
-        if (!gm) {
-            return;
+        auto gameManager = GameManager::sharedState();
+        if (gameManager) {
+            gameManager->setGameVariable("0023", value);
         }
-
-        gm->setGameVariable("0023", value);
     }
 
     void saveBaseOnce() {
@@ -104,9 +106,10 @@ namespace {
 
     void restoreBaseNow() {
         auto mod = Mod::get();
-        bool hasSaved = mod->getSavedValue<bool>("saved_base_active", false);
+        bool hasSaved =
+            mod->getSavedValue<bool>("saved_base_active", false);
 
-        bool targetPercent = s_base.captured
+        bool targetPercentage = s_base.captured
             ? s_base.showPercentage
             : mod->getSavedValue<bool>("saved_base_show_pct", true);
 
@@ -115,7 +118,7 @@ namespace {
             : mod->getSavedValue<bool>("saved_base_smooth_fix", false);
 
         if (hasSaved || s_base.captured) {
-            writeShowPercentage(targetPercent);
+            writeShowPercentage(targetPercentage);
             writeSmoothFix(targetSmooth);
         }
 
@@ -124,7 +127,7 @@ namespace {
         }
     }
 
-    void executeRuleAtPercent(ActionRule& rule) {
+    void executeRule(ActionRule& rule) {
         if (rule.applyShowPercentage) {
             writeShowPercentage(rule.targetShowPercentage);
         }
@@ -142,7 +145,7 @@ namespace {
             this->setTitle("Parametres au %");
 
             auto size = m_mainLayer->getContentSize();
-            float cx = size.width / 2.f;
+            float centerX = size.width / 2.f;
 
             if (m_ruleIndex >= s_rules.size()) {
                 return true;
@@ -150,209 +153,167 @@ namespace {
 
             auto& rule = s_rules[m_ruleIndex];
 
-            auto header1 = CCLabelBMFont::create(
+            auto percentageHeader = CCLabelBMFont::create(
                 "Show % (Actif / Valeur)",
                 "bigFont.fnt"
             );
-            header1->setPosition({cx - 50.f, size.height - 62.f});
-            header1->setScale(0.36f);
-            m_mainLayer->addChild(header1);
+            percentageHeader->setPosition({
+                centerX - 50.f,
+                size.height - 62.f
+            });
+            percentageHeader->setScale(0.36f);
+            m_mainLayer->addChild(percentageHeader);
 
-            auto header2 = CCLabelBMFont::create(
+            auto smoothHeader = CCLabelBMFont::create(
                 "Smooth Fix (Actif / Valeur)",
                 "bigFont.fnt"
             );
-            header2->setPosition({cx - 50.f, size.height - 102.f});
-            header2->setScale(0.36f);
-            m_mainLayer->addChild(header2);
+            smoothHeader->setPosition({
+                centerX - 50.f,
+                size.height - 102.f
+            });
+            smoothHeader->setScale(0.36f);
+            m_mainLayer->addChild(smoothHeader);
 
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             m_mainLayer->addChild(menu);
 
-            auto makeCheck = [](bool initial) {
+            auto makeCheckSprite = [](bool checked) {
                 return CCSprite::createWithSpriteFrameName(
-                    initial
+                    checked
                         ? "GJ_checkOn_001.png"
                         : "GJ_checkOff_001.png"
                 );
             };
 
-            // Activer le changement de Show %
-            auto enablePercentButton =
+            auto enablePercentageButton =
                 CCMenuItemExt::createSpriteExtra(
-                    makeCheck(rule.applyShowPercentage),
-                    [this](CCObject*) {
+                    makeCheckSprite(rule.applyShowPercentage),
+                    [this](CCObject* sender) {
                         if (m_ruleIndex >= s_rules.size()) {
                             return;
                         }
 
-                        auto& currentRule = s_rules[m_ruleIndex];
-                        currentRule.applyShowPercentage =
-                            !currentRule.applyShowPercentage;
+                        auto& current = s_rules[m_ruleIndex];
+                        current.applyShowPercentage =
+                            !current.applyShowPercentage;
 
-                        // Le bouton est accessible via son parent ou via
-                        // createSpriteExtra uniquement dans ce lambda.
-                        // On se contente ici de mettre à jour la classe de
-                        // règle ; le bouton sera recréé au prochain affichage.
+                        auto button =
+                            static_cast<CCMenuItemSpriteExtra*>(sender);
+
+                        button->setNormalImage(
+                            CCSprite::createWithSpriteFrameName(
+                                current.applyShowPercentage
+                                    ? "GJ_checkOn_001.png"
+                                    : "GJ_checkOff_001.png"
+                            )
+                        );
+                        button->updateSprite();
                     }
                 );
 
-            enablePercentButton->setPosition(
-                {cx + 72.f, size.height - 62.f}
-            );
-            menu->addChild(enablePercentButton);
+            enablePercentageButton->setPosition({
+                centerX + 72.f,
+                size.height - 62.f
+            });
+            menu->addChild(enablePercentageButton);
 
-            // Valeur cible de Show %
-            auto targetPercentButton =
+            auto targetPercentageButton =
                 CCMenuItemExt::createSpriteExtra(
-                    makeCheck(rule.targetShowPercentage),
-                    [this, targetPercentButton = nullptr]
-                    (CCObject*) mutable {
+                    makeCheckSprite(rule.targetShowPercentage),
+                    [this](CCObject* sender) {
                         if (m_ruleIndex >= s_rules.size()) {
                             return;
                         }
 
-                        auto& currentRule = s_rules[m_ruleIndex];
-                        currentRule.targetShowPercentage =
-                            !currentRule.targetShowPercentage;
+                        auto& current = s_rules[m_ruleIndex];
+                        current.targetShowPercentage =
+                            !current.targetShowPercentage;
 
-                        // Impossible de référencer directement
-                        // targetPercentButton ici avec les anciennes
-                        // signatures. Ce bouton peut être détruit puis
-                        // recréé après fermeture de la popup.
+                        auto button =
+                            static_cast<CCMenuItemSpriteExtra*>(sender);
+
+                        button->setNormalImage(
+                            CCSprite::createWithSpriteFrameName(
+                                current.targetShowPercentage
+                                    ? "GJ_checkOn_001.png"
+                                    : "GJ_checkOff_001.png"
+                            )
+                        );
+                        button->updateSprite();
                     }
                 );
 
-            targetPercentButton->setPosition(
-                {cx + 112.f, size.height - 62.f}
-            );
-            menu->addChild(targetPercentButton);
+            targetPercentageButton->setPosition({
+                centerX + 112.f,
+                size.height - 62.f
+            });
+            menu->addChild(targetPercentageButton);
 
-            // Activer le changement de Smooth Fix
             auto enableSmoothButton =
                 CCMenuItemExt::createSpriteExtra(
-                    makeCheck(rule.applySmoothFix),
-                    [this](CCObject*) {
+                    makeCheckSprite(rule.applySmoothFix),
+                    [this](CCObject* sender) {
                         if (m_ruleIndex >= s_rules.size()) {
                             return;
                         }
 
-                        auto& currentRule = s_rules[m_ruleIndex];
-                        currentRule.applySmoothFix =
-                            !currentRule.applySmoothFix;
+                        auto& current = s_rules[m_ruleIndex];
+                        current.applySmoothFix =
+                            !current.applySmoothFix;
+
+                        auto button =
+                            static_cast<CCMenuItemSpriteExtra*>(sender);
+
+                        button->setNormalImage(
+                            CCSprite::createWithSpriteFrameName(
+                                current.applySmoothFix
+                                    ? "GJ_checkOn_001.png"
+                                    : "GJ_checkOff_001.png"
+                            )
+                        );
+                        button->updateSprite();
                     }
                 );
 
-            enableSmoothButton->setPosition(
-                {cx + 72.f, size.height - 102.f}
-            );
+            enableSmoothButton->setPosition({
+                centerX + 72.f,
+                size.height - 102.f
+            });
             menu->addChild(enableSmoothButton);
 
-            // Valeur cible de Smooth Fix
             auto targetSmoothButton =
                 CCMenuItemExt::createSpriteExtra(
-                    makeCheck(rule.targetSmoothFix),
-                    [this](CCObject*) {
+                    makeCheckSprite(rule.targetSmoothFix),
+                    [this](CCObject* sender) {
                         if (m_ruleIndex >= s_rules.size()) {
                             return;
                         }
 
-                        auto& currentRule = s_rules[m_ruleIndex];
-                        currentRule.targetSmoothFix =
-                            !currentRule.targetSmoothFix;
+                        auto& current = s_rules[m_ruleIndex];
+                        current.targetSmoothFix =
+                            !current.targetSmoothFix;
+
+                        auto button =
+                            static_cast<CCMenuItemSpriteExtra*>(sender);
+
+                        button->setNormalImage(
+                            CCSprite::createWithSpriteFrameName(
+                                current.targetSmoothFix
+                                    ? "GJ_checkOn_001.png"
+                                    : "GJ_checkOff_001.png"
+                            )
+                        );
+                        button->updateSprite();
                     }
                 );
 
-            targetSmoothButton->setPosition(
-                {cx + 112.f, size.height - 102.f}
-            );
+            targetSmoothButton->setPosition({
+                centerX + 112.f,
+                size.height - 102.f
+            });
             menu->addChild(targetSmoothButton);
-
-            // Mise à jour graphique des quatre boutons
-            enablePercentButton->setCallback(
-                [this, enablePercentButton](CCObject*) {
-                    if (m_ruleIndex >= s_rules.size()) {
-                        return;
-                    }
-
-                    auto& currentRule = s_rules[m_ruleIndex];
-                    currentRule.applyShowPercentage =
-                        !currentRule.applyShowPercentage;
-
-                    enablePercentButton->setNormalImage(
-                        CCSprite::createWithSpriteFrameName(
-                            currentRule.applyShowPercentage
-                                ? "GJ_checkOn_001.png"
-                                : "GJ_checkOff_001.png"
-                        )
-                    );
-                    enablePercentButton->updateSprite();
-                }
-            );
-
-            targetPercentButton->setCallback(
-                [this, targetPercentButton](CCObject*) {
-                    if (m_ruleIndex >= s_rules.size()) {
-                        return;
-                    }
-
-                    auto& currentRule = s_rules[m_ruleIndex];
-                    currentRule.targetShowPercentage =
-                        !currentRule.targetShowPercentage;
-
-                    targetPercentButton->setNormalImage(
-                        CCSprite::createWithSpriteFrameName(
-                            currentRule.targetShowPercentage
-                                ? "GJ_checkOn_001.png"
-                                : "GJ_checkOff_001.png"
-                        )
-                    );
-                    targetPercentButton->updateSprite();
-                }
-            );
-
-            enableSmoothButton->setCallback(
-                [this, enableSmoothButton](CCObject*) {
-                    if (m_ruleIndex >= s_rules.size()) {
-                        return;
-                    }
-
-                    auto& currentRule = s_rules[m_ruleIndex];
-                    currentRule.applySmoothFix =
-                        !currentRule.applySmoothFix;
-
-                    enableSmoothButton->setNormalImage(
-                        CCSprite::createWithSpriteFrameName(
-                            currentRule.applySmoothFix
-                                ? "GJ_checkOn_001.png"
-                                : "GJ_checkOff_001.png"
-                        )
-                    );
-                    enableSmoothButton->updateSprite();
-                }
-            );
-
-            targetSmoothButton->setCallback(
-                [this, targetSmoothButton](CCObject*) {
-                    if (m_ruleIndex >= s_rules.size()) {
-                        return;
-                    }
-
-                    auto& currentRule = s_rules[m_ruleIndex];
-                    currentRule.targetSmoothFix =
-                        !currentRule.targetSmoothFix;
-
-                    targetSmoothButton->setNormalImage(
-                        CCSprite::createWithSpriteFrameName(
-                            currentRule.targetSmoothFix
-                                ? "GJ_checkOn_001.png"
-                                : "GJ_checkOff_001.png"
-                        )
-                    );
-                    targetSmoothButton->updateSprite();
-                }
-            );
 
             return true;
         }
@@ -413,9 +374,10 @@ namespace {
                     }
                 );
 
-            plusButton->setPosition(
-                {size.width - 30.f, size.height - 30.f}
-            );
+            plusButton->setPosition({
+                size.width - 30.f,
+                size.height - 30.f
+            });
             topMenu->addChild(plusButton);
 
             m_rowsNode = CCNode::create();
@@ -488,7 +450,8 @@ namespace {
                                 return;
                             }
 
-                            if (auto popup = RuleParamsPopup::create(i)) {
+                            if (auto popup =
+                                    RuleParamsPopup::create(i)) {
                                 popup->show();
                             }
                         }
@@ -558,8 +521,12 @@ class $modify(ModPauseHook, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto winSize =
-            CCDirector::sharedDirector()->getWinSize();
+        auto existingMenu =
+            this->getChildByID("auto-param-change-menu"_spr);
+
+        if (existingMenu) {
+            return;
+        }
 
         auto sprite = ButtonSprite::create(
             "Actions %",
@@ -568,24 +535,28 @@ class $modify(ModPauseHook, PauseLayer) {
             0.65f
         );
 
-        auto button =
-            CCMenuItemExt::createSpriteExtra(
-                sprite,
-                [](CCObject*) {
-                    if (auto popup = ActionsMainPopup::create()) {
-                        popup->show();
-                    }
+        auto button = CCMenuItemExt::createSpriteExtra(
+            sprite,
+            [](CCObject*) {
+                if (auto popup = ActionsMainPopup::create()) {
+                    popup->show();
                 }
-            );
+            }
+        );
 
         auto menu = CCMenu::create();
         menu->setID("auto-param-change-menu"_spr);
-        menu->setPosition(
-            {winSize.width * 0.5f, winSize.height - 32.f}
-        );
+        menu->setPosition({0.f, 0.f});
         menu->addChild(button);
 
-        this->addChild(menu, 999);
+        auto pauseSize = this->getContentSize();
+
+        button->setPosition({
+            pauseSize.width * 0.80f,
+            pauseSize.height * 0.88f
+        });
+
+        this->addChild(menu, 9999);
     }
 
     void onQuit(CCObject* sender) {
@@ -595,8 +566,16 @@ class $modify(ModPauseHook, PauseLayer) {
 };
 
 class $modify(ModPlayHook, PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) {
+    bool init(
+        GJGameLevel* level,
+        bool useReplay,
+        bool dontCreateObjects
+    ) {
+        if (!PlayLayer::init(
+                level,
+                useReplay,
+                dontCreateObjects
+            )) {
             return false;
         }
 
@@ -620,14 +599,18 @@ class $modify(ModPlayHook, PlayLayer) {
         float percent = this->getCurrentPercent();
 
         for (auto& rule : s_rules) {
-            if (!rule.triggered && percent >= rule.percent) {
+            if (!rule.triggered &&
+                percent >= rule.percent) {
                 rule.triggered = true;
-                executeRuleAtPercent(rule);
+                executeRule(rule);
             }
         }
     }
 
-    void destroyPlayer(PlayerObject* player, GameObject* reason) {
+    void destroyPlayer(
+        PlayerObject* player,
+        GameObject* reason
+    ) {
         PlayLayer::destroyPlayer(player, reason);
         restoreBaseNow();
     }
