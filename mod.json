@@ -7,19 +7,19 @@
 	"name": "pause difficulty",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
-	"description": "Affiche la difficulté, les étoiles/lunes et le mode du niveau dans PauseLayer avec placement personnalisable.",
+	"description": "Affiche l'image de difficulté avec flammes, étoiles/lunes avec icône et CLASSIC/PLATFORMER dans PauseLayer.",
 	"settings": {
-		"config-placement": {
+		"deplacement-configurer": {
 			"type": "bool",
 			"name": "Deplacement : Configurer",
 			"default": false
 		},
-		"show-stars-moons": {
+		"afficher-etoiles-lunes": {
 			"type": "bool",
 			"name": "Afficher les etoiles/lunes du niveau",
 			"default": true
 		},
-		"show-mode-type": {
+		"afficher-mode-type": {
 			"type": "bool",
 			"name": "Afficher si c'est un plateformer ou classic",
 			"default": true
