@@ -1,6 +1,5 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
-#include <Geode/loader/SettingEvent.hpp>
 
 #include <algorithm>
 #include <cmath>
