@@ -526,7 +526,7 @@ namespace {
         static Result<std::shared_ptr<SettingV3>> parse(
             std::string const& key,
             std::string const& modID,
-            matjson::Value const& json
+            JsonExpectedValue& json
         ) {
             auto ret = std::make_shared<ConfigureButtonSettingV3>();
             ret->init(key, modID, json);
@@ -581,8 +581,8 @@ namespace {
         }
 
         void updateState(CCNode*) override {}
-        void commit() override {}
-        void revert() override {}
+        void onCommit() override {}
+        void onResetToDefault() override {}
         bool hasUncommittedChanges() const override { return false; }
         bool hasNonDefaultValue() const override { return false; }
     };
