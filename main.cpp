@@ -1,5 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/loader/SettingV3.hpp>
+#include <Geode/ui/GeodeUI.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +18,61 @@ namespace {
         bool showStarsOrMoons = true;
         bool showModeType = true;
     };
+
+    // Etat en attente entre le clic sur OK dans l'editeur et le clic sur Apply dans Geode Settings
+    struct PendingPlacementState {
+        bool hasPending = false;
+        float x = 0.f;
+        float y = 0.f;
+    };
+
+    PendingPlacementState g_pendingState;
+
+    float defaultNativeX(CCSize const& winSize) {
+        return winSize.width - 36.f;
+    }
+
+    float defaultNativeY(CCSize const& winSize) {
+        return winSize.height * 0.56f;
+    }
+
+    bool readBoolSettingSafe(char const* key, bool fallback) {
+        auto mod = Mod::get();
+        if (!mod->hasSetting(key)) return fallback;
+        return mod->getSettingValue<bool>(key);
+    }
+
+    PlacementConfig getSavedOrPendingPlacement() {
+        auto mod = Mod::get();
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+
+        PlacementConfig cfg;
+        cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
+        cfg.x = mod->getSavedValue<float>("pos_x", defaultNativeX(winSize));
+        cfg.y = mod->getSavedValue<float>("pos_y", defaultNativeY(winSize));
+        cfg.showStarsOrMoons = readBoolSettingSafe("afficher-etoiles-lunes", true);
+        cfg.showModeType = readBoolSettingSafe("afficher-mode-type", true);
+
+        if (!cfg.initialized) {
+            cfg.x = defaultNativeX(winSize);
+            cfg.y = defaultNativeY(winSize);
+        }
+
+        if (g_pendingState.hasPending) {
+            cfg.x = g_pendingState.x;
+            cfg.y = g_pendingState.y;
+        }
+        return cfg;
+    }
+
+    void commitPendingPlacementToDisk() {
+        if (!g_pendingState.hasPending) return;
+        auto mod = Mod::get();
+        mod->setSavedValue("pos_initialized", true);
+        mod->setSavedValue("pos_x", g_pendingState.x);
+        mod->setSavedValue("pos_y", g_pendingState.y);
+        g_pendingState.hasPending = false;
+    }
 
     CCNode* findPauseLayerRecursive(CCNode* node) {
         if (!node) return nullptr;
@@ -38,56 +95,6 @@ namespace {
         return dynamic_cast<PauseLayer*>(findPauseLayerRecursive(scene));
     }
 
-    float defaultNativeX(CCSize const& winSize) {
-        return winSize.width - 36.f;
-    }
-
-    float defaultNativeY(CCSize const& winSize) {
-        return winSize.height * 0.56f;
-    }
-
-    bool readBoolSettingSafe(char const* key, bool fallback) {
-        auto mod = Mod::get();
-        if (!mod->hasSetting(key)) {
-            return fallback;
-        }
-        return mod->getSettingValue<bool>(key);
-    }
-
-    void writeBoolSettingSafe(char const* key, bool value) {
-        auto mod = Mod::get();
-        if (mod->hasSetting(key)) {
-            mod->setSettingValue(key, value);
-        }
-    }
-
-    PlacementConfig getPlacement() {
-        auto mod = Mod::get();
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-
-        PlacementConfig cfg;
-        cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
-        cfg.x = mod->getSavedValue<float>("pos_x", defaultNativeX(winSize));
-        cfg.y = mod->getSavedValue<float>("pos_y", defaultNativeY(winSize));
-        cfg.showStarsOrMoons = readBoolSettingSafe("afficher-etoiles-lunes", true);
-        cfg.showModeType = readBoolSettingSafe("afficher-mode-type", true);
-
-        if (!cfg.initialized) {
-            cfg.x = defaultNativeX(winSize);
-            cfg.y = defaultNativeY(winSize);
-        }
-        return cfg;
-    }
-
-    void savePlacement(PlacementConfig const& cfg) {
-        auto mod = Mod::get();
-        mod->setSavedValue("pos_initialized", true);
-        mod->setSavedValue("pos_x", cfg.x);
-        mod->setSavedValue("pos_y", cfg.y);
-        writeBoolSettingSafe("afficher-etoiles-lunes", cfg.showStarsOrMoons);
-        writeBoolSettingSafe("afficher-mode-type", cfg.showModeType);
-    }
-
     CCSprite* firstFrame(std::initializer_list<char const*> frames) {
         for (char const* name : frames) {
             if (!name) continue;
@@ -99,7 +106,7 @@ namespace {
     }
 
     std::string getDifficultyLabel(GJGameLevel* level) {
-        if (!level) return "";
+        if (!level) return "HARD\nDEMON";
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
                 case 1: return "EASY\nDEMON";
@@ -122,7 +129,7 @@ namespace {
 
     CCSprite* createDifficultySprite(GJGameLevel* level) {
         if (!level) {
-            return firstFrame({"diffIcon_00_btn_001.png"});
+            return firstFrame({"diffIcon_demon_hard_btn_001.png", "diffIcon_00_btn_001.png"});
         }
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
@@ -150,7 +157,9 @@ namespace {
     }
 
     CCSprite* createFlameEffectSprite(GJGameLevel* level) {
-        if (!level) return nullptr;
+        if (!level) {
+            return firstFrame({"mythicEffect_01.png", "epicEffect_01.png"});
+        }
         int f = level->m_featured;
         if (f >= 3) {
             return firstFrame({"mythicEffect_01.png", "legendaryEffect_01.png", "epicEffect_01.png", "GJ_epicIcon_001.png"});
@@ -204,8 +213,8 @@ namespace {
             yCursor -= (diffSub.find('\n') != std::string::npos) ? 18.f : 11.f;
         }
 
-        bool isPlatformer = level && level->isPlatformer();
-        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
+        bool isPlatformer = level ? level->isPlatformer() : true;
+        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 10;
 
         if (cfg.showStarsOrMoons && count > 0) {
             auto row = CCNode::create();
@@ -249,18 +258,25 @@ namespace {
         pause->addChild(buildCompactInfoBlock(level, cfg), 30);
     }
 
-    void dismissActiveGeodePopups() {
+    // Ferme les popups Geode / Mod Settings ouverts par-dessus la scene avant d'afficher l'editeur
+    void closeAllGeodePopups() {
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
         auto children = scene->getChildren();
         if (!children) return;
 
+        std::vector<CCNode*> toClose;
         for (unsigned int i = 0; i < children->count(); ++i) {
             auto node = static_cast<CCNode*>(children->objectAtIndex(i));
-            if (!node || dynamic_cast<PauseLayer*>(node)) continue;
+            if (!node) continue;
+            if (dynamic_cast<PauseLayer*>(node)) continue;
+            if (dynamic_cast<PlayLayer*>(node)) continue;
             if (dynamic_cast<FLAlertLayer*>(node)) {
-                node->setVisible(false);
+                toClose.push_back(node);
             }
+        }
+        for (auto* popup : toClose) {
+            popup->removeFromParent();
         }
     }
 
@@ -268,66 +284,135 @@ namespace {
     protected:
         PlacementConfig m_draftCfg;
         GJGameLevel* m_level = nullptr;
-        CCNode* m_previewNode = nullptr;
+        PauseLayer* m_existingPause = nullptr;
+        PauseLayer* m_previewPause = nullptr;
+        CCNode* m_previewWidget = nullptr;
         CCScale9Sprite* m_dragBox = nullptr;
         bool m_dragging = false;
         CCPoint m_dragOffset = ccp(0.f, 0.f);
+        std::function<void()> m_onSettingsDirty;
+
+        static constexpr float kTopHeaderHeight = 54.f;
+
+        float getPauseScale() const {
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            return (winSize.height - kTopHeaderHeight) / winSize.height;
+        }
 
         CCPoint getBoxCenter() const {
             return ccp(m_draftCfg.x, m_draftCfg.y - 14.f);
         }
 
         void syncVisualPositions() {
-            if (m_previewNode) {
-                m_previewNode->setPosition({m_draftCfg.x, m_draftCfg.y});
+            if (m_previewWidget) {
+                m_previewWidget->setPosition({m_draftCfg.x, m_draftCfg.y});
             }
             if (m_dragBox) {
                 m_dragBox->setPosition(getBoxCenter());
             }
         }
 
-        void rebuildPreview() {
-            if (m_previewNode) {
-                m_previewNode->removeFromParent();
-                m_previewNode = nullptr;
+        void restorePauseLayerTransform() {
+            if (m_existingPause) {
+                m_existingPause->setScale(1.f);
+                m_existingPause->setPosition({0.f, 0.f});
+                if (auto old = m_existingPause->getChildByID("compact-level-info"_spr)) {
+                    old->setVisible(true);
+                }
             }
-            m_previewNode = buildCompactInfoBlock(m_level, m_draftCfg);
-            this->addChild(m_previewNode, 6);
-            syncVisualPositions();
+            if (m_previewPause) {
+                m_previewPause->removeFromParent();
+                m_previewPause = nullptr;
+            }
         }
 
-        bool init(GJGameLevel* level) {
+        bool init(GJGameLevel* level, std::function<void()> onSettingsDirty) {
             if (!CCLayer::init()) return false;
             m_level = level;
-            m_draftCfg = getPlacement();
+            m_onSettingsDirty = std::move(onSettingsDirty);
+            m_draftCfg = getSavedOrPendingPlacement();
 
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             this->setContentSize(winSize);
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            // Case déplaçable autour des infos du niveau (avec PauseLayer et les autres mods visibles en dessous)
+            // Fond sombre derriere le menu pause reduit
+            auto bg = CCLayerColor::create({12, 14, 24, 245}, winSize.width, winSize.height);
+            this->addChild(bg, 0);
+
+            // Bande vide en haut pour les 3 boutons (OK, Recommencer, Croix)
+            auto headerBg = CCLayerColor::create({22, 26, 42, 255}, winSize.width, kTopHeaderHeight);
+            headerBg->setPosition({0.f, winSize.height - kTopHeaderHeight});
+            this->addChild(headerBg, 20);
+
+            float scale = getPauseScale();
+            float scaledW = winSize.width * scale;
+            float offsetX = (winSize.width - scaledW) * 0.5f;
+
+            // Soit on reutilise le PauseLayer ouvert (avec tous les autres mods), soit on en cree un d'apercu
+            m_existingPause = getActivePauseLayer();
+            if (m_existingPause) {
+                if (auto old = m_existingPause->getChildByID("compact-level-info"_spr)) {
+                    old->setVisible(false);
+                }
+                m_existingPause->setAnchorPoint({0.f, 0.f});
+                m_existingPause->setScale(scale);
+                m_existingPause->setPosition({offsetX, 0.f});
+            } else {
+                m_previewPause = PauseLayer::create(false);
+                if (m_previewPause) {
+                    if (auto old = m_previewPause->getChildByID("compact-level-info"_spr)) {
+                        old->removeFromParent();
+                    }
+                    m_previewPause->setTouchEnabled(false);
+                    m_previewPause->setAnchorPoint({0.f, 0.f});
+                    m_previewPause->setScale(scale);
+                    m_previewPause->setPosition({offsetX, 0.f});
+                    this->addChild(m_previewPause, 2);
+                }
+            }
+
+            // Conteneur calibre a l'echelle du PauseLayer pour que les coordonnees soient 100% identiques
+            auto stageNode = CCNode::create();
+            stageNode->setAnchorPoint({0.f, 0.f});
+            stageNode->setScale(scale);
+            stageNode->setPosition({offsetX, 0.f});
+            this->addChild(stageNode, 10);
+
             m_dragBox = CCScale9Sprite::create("GJ_square07.png");
-            m_dragBox->setContentSize({74.f, 88.f});
+            m_dragBox->setContentSize({76.f, 90.f});
             m_dragBox->setAnchorPoint({0.5f, 0.5f});
-            m_dragBox->setOpacity(175);
-            this->addChild(m_dragBox, 5);
+            m_dragBox->setOpacity(185);
+            stageNode->addChild(m_dragBox, 5);
 
-            rebuildPreview();
+            m_previewWidget = buildCompactInfoBlock(m_level, m_draftCfg);
+            stageNode->addChild(m_previewWidget, 6);
+            syncVisualPositions();
 
-            // Barre du haut avec les 3 boutons : OK | Bleu Recommencer (position native) | Croix X
+            // Les 3 boutons dans l'espace vide en haut : OK | Bleu Recommencer | Croix X
             auto topBar = CCMenu::create();
             topBar->setPosition({0.f, 0.f});
             this->addChild(topBar, 25);
 
-            float topY = winSize.height - 30.f;
+            float topY = winSize.height - (kTopHeaderHeight * 0.5f);
             float centerX = winSize.width * 0.5f;
 
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.62f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
-                savePlacement(m_draftCfg);
+                g_pendingState.hasPending = true;
+                g_pendingState.x = m_draftCfg.x;
+                g_pendingState.y = m_draftCfg.y;
+
+                restorePauseLayerTransform();
                 refreshPauseWidget(getActivePauseLayer(), m_level, m_draftCfg);
+
+                if (m_onSettingsDirty) {
+                    m_onSettingsDirty();
+                }
+
                 this->removeFromParent();
+                openSettingsPopup(Mod::get());
             });
             okBtn->setPosition({centerX - 78.f, topY});
             topBar->addChild(okBtn);
@@ -350,7 +435,9 @@ namespace {
                 cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.58f);
             }
             auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
+                restorePauseLayerTransform();
                 this->removeFromParent();
+                openSettingsPopup(Mod::get());
             });
             cancelBtn->setPosition({centerX + 78.f, topY});
             topBar->addChild(cancelBtn);
@@ -358,14 +445,21 @@ namespace {
             return true;
         }
 
+        CCPoint screenToStage(CCPoint const& screenPos) const {
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            float scale = getPauseScale();
+            float offsetX = (winSize.width - winSize.width * scale) * 0.5f;
+            return ccp((screenPos.x - offsetX) / scale, screenPos.y / scale);
+        }
+
         bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
             if (!m_dragBox) return false;
-            CCPoint local = this->convertToNodeSpace(touch->getLocation());
+            CCPoint localStage = screenToStage(touch->getLocation());
             CCRect rect = m_dragBox->boundingBox();
-            if (rect.containsPoint(local)) {
+            if (rect.containsPoint(localStage)) {
                 m_dragging = true;
                 CCPoint boxCenter = getBoxCenter();
-                m_dragOffset = ccp(boxCenter.x - local.x, boxCenter.y - local.y);
+                m_dragOffset = ccp(boxCenter.x - localStage.x, boxCenter.y - localStage.y);
                 return true;
             }
             return false;
@@ -374,10 +468,10 @@ namespace {
         void ccTouchMoved(CCTouch* touch, CCEvent*) override {
             if (!m_dragging) return;
             auto winSize = CCDirector::sharedDirector()->getWinSize();
-            CCPoint local = this->convertToNodeSpace(touch->getLocation());
+            CCPoint localStage = screenToStage(touch->getLocation());
 
-            float newBoxX = std::clamp(local.x + m_dragOffset.x, 42.f, winSize.width - 42.f);
-            float newBoxY = std::clamp(local.y + m_dragOffset.y, 48.f, winSize.height - 66.f);
+            float newBoxX = std::clamp(localStage.x + m_dragOffset.x, 42.f, winSize.width - 42.f);
+            float newBoxY = std::clamp(localStage.y + m_dragOffset.y, 44.f, winSize.height - 44.f);
 
             m_draftCfg.x = newBoxX;
             m_draftCfg.y = newBoxY + 14.f;
@@ -393,9 +487,9 @@ namespace {
         }
 
     public:
-        static PlacementEditorOverlay* create(GJGameLevel* level) {
+        static PlacementEditorOverlay* create(GJGameLevel* level, std::function<void()> onSettingsDirty) {
             auto ret = new PlacementEditorOverlay();
-            if (ret && ret->init(level)) {
+            if (ret && ret->init(level, std::move(onSettingsDirty))) {
                 ret->autorelease();
                 return ret;
             }
@@ -404,20 +498,116 @@ namespace {
         }
     };
 
-    void openPlacementEditor() {
+    void launchPlacementEditor(std::function<void()> onSettingsDirty) {
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
         if (scene->getChildByID("placement-editor-overlay"_spr)) return;
 
-        dismissActiveGeodePopups();
+        closeAllGeodePopups();
 
         auto playLayer = PlayLayer::get();
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
 
-        if (auto overlay = PlacementEditorOverlay::create(level)) {
+        if (auto overlay = PlacementEditorOverlay::create(level, std::move(onSettingsDirty))) {
             overlay->setID("placement-editor-overlay"_spr);
             scene->addChild(overlay, 9999);
         }
+    }
+
+    // Parametre natif Geode v6 avec un vrai bouton "Configurer"
+    class ConfigurerButtonSettingV3 : public SettingV3 {
+    public:
+        static Result<std::shared_ptr<SettingV3>> parse(
+            std::string const& key,
+            std::string const& modID,
+            matjson::Value const& json
+        ) {
+            auto res = std::make_shared<ConfigurerButtonSettingV3>();
+            auto root = checkJson(json, "ConfigurerButtonSettingV3");
+            res->init(key, modID, root);
+            res->parseNameAndDescription(root);
+            root.checkUnknownKeys();
+            return root.ok(std::static_pointer_cast<SettingV3>(res));
+        }
+
+        bool load(matjson::Value const&) override {
+            return true;
+        }
+
+        bool save(matjson::Value&) const override {
+            commitPendingPlacementToDisk();
+            return true;
+        }
+
+        bool isDefaultValue() const override {
+            return !g_pendingState.hasPending;
+        }
+
+        void reset() override {
+            g_pendingState.hasPending = false;
+        }
+
+        SettingNodeV3* createNode(float width) override;
+    };
+
+    class ConfigurerButtonSettingNodeV3 : public SettingNodeV3 {
+    protected:
+        CCMenuItemSpriteExtra* m_configBtn = nullptr;
+
+        bool init(std::shared_ptr<ConfigurerButtonSettingV3> setting, float width) {
+            if (!SettingNodeV3::init(setting, width)) return false;
+
+            auto btnSpr = ButtonSprite::create("Configurer", "goldFont.fnt", "GJ_button_01.png", 0.58f);
+            m_configBtn = CCMenuItemExt::createSpriteExtra(btnSpr, [this](CCObject*) {
+                launchPlacementEditor([this]() {
+                    this->markChanged(nullptr);
+                });
+            });
+
+            auto menu = this->getButtonMenu();
+            menu->addChild(m_configBtn);
+            menu->setContentSize({btnSpr->getScaledContentSize().width + 8.f, 32.f});
+            m_configBtn->setPosition(menu->getContentSize() / 2.f);
+            menu->updateLayout();
+
+            this->updateState(nullptr);
+            return true;
+        }
+
+        void updateState(CCNode* invoker) override {
+            SettingNodeV3::updateState(invoker);
+        }
+
+        void onCommit() override {
+            commitPendingPlacementToDisk();
+            this->updateState(nullptr);
+        }
+
+        void onResetToDefault() override {
+            g_pendingState.hasPending = false;
+            this->updateState(nullptr);
+        }
+
+    public:
+        static ConfigurerButtonSettingNodeV3* create(
+            std::shared_ptr<ConfigurerButtonSettingV3> setting,
+            float width
+        ) {
+            auto ret = new ConfigurerButtonSettingNodeV3();
+            if (ret && ret->init(setting, width)) {
+                ret->autorelease();
+                return ret;
+            }
+            CC_SAFE_DELETE(ret);
+            return nullptr;
+        }
+    };
+
+    SettingNodeV3* ConfigurerButtonSettingV3::createNode(float width) {
+        return ConfigurerButtonSettingNodeV3::create(
+            std::static_pointer_cast<ConfigurerButtonSettingV3>(shared_from_this()),
+            width
+        );
     }
 }
 
@@ -427,29 +617,27 @@ class $modify(CompactPauseHook, PauseLayer) {
 
         auto playLayer = PlayLayer::get();
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        auto cfg = getPlacement();
-
-        refreshPauseWidget(this, level, cfg);
+        refreshPauseWidget(this, level, getSavedOrPendingPlacement());
     }
 };
 
-$execute {
-    listenForSettingChanges<bool>("deplacement-configurer", [](bool enabled) {
-        if (enabled) {
-            writeBoolSettingSafe("deplacement-configurer", false);
-            openPlacementEditor();
-        }
-    });
+$on_mod(Loaded) {
+    (void)Mod::get()->registerCustomSettingType(
+        "configurer-btn",
+        &ConfigurerButtonSettingV3::parse
+    );
+}
 
+$execute {
     listenForSettingChanges<bool>("afficher-etoiles-lunes", [](bool) {
         auto playLayer = PlayLayer::get();
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        refreshPauseWidget(getActivePauseLayer(), level, getPlacement());
+        refreshPauseWidget(getActivePauseLayer(), level, getSavedOrPendingPlacement());
     });
 
     listenForSettingChanges<bool>("afficher-mode-type", [](bool) {
         auto playLayer = PlayLayer::get();
         GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
-        refreshPauseWidget(getActivePauseLayer(), level, getPlacement());
+        refreshPauseWidget(getActivePauseLayer(), level, getSavedOrPendingPlacement());
     });
 }
