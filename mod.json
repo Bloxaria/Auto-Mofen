@@ -7,10 +7,12 @@
 	"name": "pause difficulty",
 	"version": "v1.0.0",
 	"developer": "hxnaksoo",
+	"description": "Affiche la difficulté, les étoiles/lunes et le mode du niveau dans PauseLayer avec placement personnalisable.",
 	"settings": {
 		"config-placement": {
-			"type": "custom:placement-button",
-			"name": "Deplacement : Configurer"
+			"type": "bool",
+			"name": "Deplacement : Configurer",
+			"default": false
 		},
 		"show-stars-moons": {
 			"type": "bool",
