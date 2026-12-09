@@ -12,7 +12,7 @@
 	"settings": {
 		"configurer-position": {
 			"name": "Position du widget",
-			"description": "Ouvre le menu pour configurer la position du widget.",
+			"description": "Ouvre l'écran de configuration de position sur fond sombre.",
 			"type": "custom:configure-btn"
 		},
 		"afficher-etoiles-lunes": {
