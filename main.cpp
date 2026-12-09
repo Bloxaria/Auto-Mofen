@@ -87,11 +87,17 @@ namespace {
         if (size.width <= 1.f || size.height <= 1.f) {
             return false;
         }
-        if (auto tex = spr->getTexture()) {
-            auto texSize = tex->getContentSizeInPixels();
-            if (texSize.width <= 1.f || texSize.height <= 1.f) {
-                return false;
-            }
+
+        // A sprite frame can exist in the cache while its atlas texture is
+        // unavailable. Do not add such sprites: Cocos renders them as the
+        // black/magenta missing-texture checkerboard.
+        auto tex = spr->getTexture();
+        if (!tex || tex->getName() == 0) {
+            return false;
+        }
+        auto texSize = tex->getContentSizeInPixels();
+        if (texSize.width <= 1.f || texSize.height <= 1.f) {
+            return false;
         }
         return true;
     }
@@ -99,7 +105,14 @@ namespace {
     CCSprite* createValidFrameSprite(char const* name) {
         if (!name || !*name) return nullptr;
         auto cache = CCSpriteFrameCache::sharedSpriteFrameCache();
-        if (!cache->spriteFrameByName(name)) {
+        auto frame = cache->spriteFrameByName(name);
+        if (!frame) {
+            return nullptr;
+        }
+        // Check the frame's atlas before creating the sprite so stale or
+        // texture-less frames are skipped and the next fallback can be used.
+        auto frameTexture = frame->getTexture();
+        if (!frameTexture || frameTexture->getName() == 0) {
             return nullptr;
         }
         auto spr = CCSprite::createWithSpriteFrameName(name);
