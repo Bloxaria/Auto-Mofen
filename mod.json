@@ -11,7 +11,7 @@
 	"settings": {
 		"deplacement-configurer": {
 			"type": "bool",
-			"name": "Deplacement : Configurer",
+			"name": "Deplacement",
 			"default": false
 		},
 		"afficher-etoiles-lunes": {
