@@ -108,7 +108,7 @@ namespace {
     }
 
     std::string getDifficultyLabel(GJGameLevel* level) {
-        if (!level) return "HARD\nDEMON";
+        if (!level) return "EASY";
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
                 case 1: return "EASY\nDEMON";
@@ -131,7 +131,7 @@ namespace {
 
     CCSprite* createDifficultySprite(GJGameLevel* level) {
         if (!level) {
-            return firstFrame({"diffIcon_demon_hard_btn_001.png", "diffIcon_00_btn_001.png"});
+            return firstFrame({"diffIcon_01_btn_001.png", "diffIcon_00_btn_001.png"});
         }
         if (level->m_demon > 0) {
             switch (level->m_demonDifficulty) {
@@ -159,9 +159,7 @@ namespace {
     }
 
     CCSprite* createFlameEffectSprite(GJGameLevel* level) {
-        if (!level) {
-            return firstFrame({"mythicEffect_01.png", "epicEffect_01.png"});
-        }
+        if (!level) return nullptr;
         int f = level->m_featured;
         if (f >= 3) {
             return firstFrame({"mythicEffect_01.png", "legendaryEffect_01.png", "epicEffect_01.png", "GJ_epicIcon_001.png"});
@@ -215,8 +213,8 @@ namespace {
             yCursor -= (diffSub.find('\n') != std::string::npos) ? 18.f : 11.f;
         }
 
-        bool isPlatformer = level ? level->isPlatformer() : true;
-        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 10;
+        bool isPlatformer = level ? level->isPlatformer() : false;
+        int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 1;
 
         if (cfg.showStarsOrMoons && count > 0) {
             auto row = CCNode::create();
@@ -260,25 +258,24 @@ namespace {
         pause->addChild(buildCompactInfoBlock(level, cfg), 30);
     }
 
-    // Ferme les popups/fenetres au-dessus de PauseLayer/PlayLayer
-    void dismissOverlayPopups() {
+    void closeAllPopupsInScene() {
         auto scene = CCDirector::sharedDirector()->getRunningScene();
         if (!scene) return;
         auto children = scene->getChildren();
         if (!children) return;
 
-        std::vector<CCNode*> toClose;
+        std::vector<CCNode*> toRemove;
         for (unsigned int i = 0; i < children->count(); ++i) {
             auto node = static_cast<CCNode*>(children->objectAtIndex(i));
             if (!node) continue;
             if (dynamic_cast<PauseLayer*>(node)) continue;
             if (dynamic_cast<PlayLayer*>(node)) continue;
-            if (node->getZOrder() >= 50 || dynamic_cast<FLAlertLayer*>(node)) {
-                toClose.push_back(node);
+            if (dynamic_cast<FLAlertLayer*>(node) || node->getZOrder() >= 100) {
+                toRemove.push_back(node);
             }
         }
-        for (auto* popup : toClose) {
-            popup->removeFromParent();
+        for (auto* node : toRemove) {
+            node->removeFromParent();
         }
     }
 
@@ -295,7 +292,7 @@ namespace {
         CCPoint m_dragOffset = ccp(0.f, 0.f);
         std::function<void()> m_onSettingsDirty;
 
-        static constexpr float kTopHeaderHeight = 54.f;
+        static constexpr float kTopHeaderHeight = 52.f;
 
         float getPauseScale() const {
             auto winSize = CCDirector::sharedDirector()->getWinSize();
@@ -345,7 +342,9 @@ namespace {
             }
 
             this->removeFromParent();
-            openSettingsPopup(Mod::get());
+            Loader::get()->queueInLoop([]() {
+                openSettingsPopup(Mod::get());
+            });
         }
 
         void registerWithTouchDispatcher() override {
@@ -372,17 +371,15 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            auto bg = CCLayerColor::create({12, 14, 24, 245}, winSize.width, winSize.height);
-            this->addChild(bg, 0);
-
-            auto headerBg = CCLayerColor::create({22, 26, 42, 255}, winSize.width, kTopHeaderHeight);
-            headerBg->setPosition({0.f, winSize.height - kTopHeaderHeight});
-            this->addChild(headerBg, 20);
+            // Ecran noir opaque a la place du niveau/fond derriere le menu pause
+            auto blackBg = CCLayerColor::create({0, 0, 0, 255}, winSize.width, winSize.height);
+            this->addChild(blackBg, 0);
 
             float scale = getPauseScale();
             float scaledW = winSize.width * scale;
             float offsetX = (winSize.width - scaledW) * 0.5f;
 
+            // Menu pause (avec ce que tes autres mods ont rajoute) et masquage de l'affichage fixe du mod
             m_existingPause = getActivePauseLayer();
             if (m_existingPause) {
                 if (auto old = m_existingPause->getChildByID("compact-level-info"_spr)) {
@@ -392,9 +389,7 @@ namespace {
                 m_existingPause->setScale(scale);
                 m_existingPause->setPosition({offsetX, 0.f});
             } else {
-                if (auto pl = PlayLayer::get()) {
-                    m_previewPause = PauseLayer::create(false);
-                }
+                m_previewPause = PauseLayer::create(false);
                 if (m_previewPause) {
                     if (auto old = m_previewPause->getChildByID("compact-level-info"_spr)) {
                         old->removeFromParent();
@@ -404,20 +399,10 @@ namespace {
                     m_previewPause->setScale(scale);
                     m_previewPause->setPosition({offsetX, 0.f});
                     this->addChild(m_previewPause, 2);
-                } else {
-                    // Secours visuel si aucun PlayLayer n'est charge hors partie
-                    auto fallbackPanel = CCScale9Sprite::create("GJ_square01.png");
-                    fallbackPanel->setContentSize({scaledW * 0.9f, winSize.height * scale * 0.8f});
-                    fallbackPanel->setPosition({winSize.width * 0.5f, winSize.height * scale * 0.5f});
-                    this->addChild(fallbackPanel, 2);
-
-                    auto pauseTitle = CCLabelBMFont::create("PAUSE LAYER", "bigFont.fnt");
-                    pauseTitle->setScale(0.65f);
-                    pauseTitle->setPosition({winSize.width * 0.5f, winSize.height * scale * 0.72f});
-                    this->addChild(pauseTitle, 3);
                 }
             }
 
+            // Zone calibrée a l'echelle du menu pause pour la case deplacable
             auto stageNode = CCNode::create();
             stageNode->setAnchorPoint({0.f, 0.f});
             stageNode->setScale(scale);
@@ -427,13 +412,14 @@ namespace {
             m_dragBox = CCScale9Sprite::create("GJ_square07.png");
             m_dragBox->setContentSize({76.f, 90.f});
             m_dragBox->setAnchorPoint({0.5f, 0.5f});
-            m_dragBox->setOpacity(185);
+            m_dragBox->setOpacity(195);
             stageNode->addChild(m_dragBox, 5);
 
             m_previewWidget = buildCompactInfoBlock(m_level, m_draftCfg);
             stageNode->addChild(m_previewWidget, 6);
             syncVisualPositions();
 
+            // Les 3 boutons en haut : OK | Bleu Recommencer (position native) | Croix X
             m_topBar = CCMenu::create();
             m_topBar->setPosition({0.f, 0.f});
             m_topBar->setTouchPriority(INT_MIN);
@@ -540,19 +526,23 @@ namespace {
     };
 
     void launchPlacementEditor(std::function<void()> onSettingsDirty) {
-        auto scene = CCDirector::sharedDirector()->getRunningScene();
-        if (!scene) return;
-        if (scene->getChildByID("placement-editor-overlay"_spr)) return;
+        closeAllPopupsInScene();
 
-        dismissOverlayPopups();
+        Loader::get()->queueInLoop([onSettingsDirty = std::move(onSettingsDirty)]() mutable {
+            auto scene = CCDirector::sharedDirector()->getRunningScene();
+            if (!scene) return;
+            if (scene->getChildByID("placement-editor-overlay"_spr)) return;
 
-        auto playLayer = PlayLayer::get();
-        GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+            closeAllPopupsInScene();
 
-        if (auto overlay = PlacementEditorOverlay::create(level, std::move(onSettingsDirty))) {
-            overlay->setID("placement-editor-overlay"_spr);
-            scene->addChild(overlay, 999999);
-        }
+            auto playLayer = PlayLayer::get();
+            GJGameLevel* level = playLayer ? playLayer->m_level : nullptr;
+
+            if (auto overlay = PlacementEditorOverlay::create(level, std::move(onSettingsDirty))) {
+                overlay->setID("placement-editor-overlay"_spr);
+                scene->addChild(overlay, 999999);
+            }
+        });
     }
 
     class ConfigurerButtonSettingV3 : public SettingV3 {
