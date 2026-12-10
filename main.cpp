@@ -144,6 +144,7 @@ namespace {
         return nullptr;
     }
 
+    // Flamme de rating uniquement s'il y a un rating (Epic / Legendary / Mythic)
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
         if (!level) return nullptr;
 
@@ -162,7 +163,7 @@ namespace {
         }
 
         if (flame) {
-            flame->setScale(0.38f);
+            flame->setScale(0.45f);
         }
         return flame;
     }
@@ -232,6 +233,7 @@ namespace {
         return firstExistingSprite({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
+    // Difficulte et flamme sur le meme X et meme Y ({0.f, 0.f} dans root)
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
         auto root = CCNode::create();
         root->setID("compact-level-info"_spr);
@@ -243,8 +245,13 @@ namespace {
         DifficultyChoice choice = evaluateLevelDifficulty(level);
 
         if (choice.iconNode) {
-            choice.iconNode->setPosition({0.f, yCursor});
+            choice.iconNode->setPosition({0.f, 0.f});
             root->addChild(choice.iconNode, 1);
+        }
+
+        if (choice.flameNode) {
+            choice.flameNode->setPosition({0.f, 0.f});
+            root->addChild(choice.flameNode, 2);
         }
 
         float diffHeight = 32.f;
@@ -256,20 +263,6 @@ namespace {
             }
         }
         yCursor -= (diffHeight * 0.5f) + 6.f;
-
-        if (choice.flameNode) {
-            float flameH = 12.f;
-            auto fSz = choice.flameNode->getContentSize();
-            float scaledFlameH = fSz.height * choice.flameNode->getScaleY();
-            if (scaledFlameH > 1.f) {
-                flameH = scaledFlameH;
-            }
-            choice.flameNode->setPosition({0.f, yCursor - (flameH * 0.5f)});
-            root->addChild(choice.flameNode, 2);
-            yCursor -= flameH + 6.f;
-        } else {
-            yCursor -= 4.f;
-        }
 
         bool isPlatformer = level ? level->isPlatformer() : false;
         int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
