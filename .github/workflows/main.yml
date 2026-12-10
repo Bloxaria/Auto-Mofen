@@ -1,29 +1,37 @@
-name: Build Geode Mod
+name: Release Geode Mod
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de release (ex: v1.0.0)"
+        required: true
+        default: "v1.0.0"
 
 jobs:
-  build-android64:
+  release-android64:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Build Geode Mod
+      - name: Build mod for Android64
+        id: build
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android64
-          android-ndk-version: "27"
-          configure-args: "-DCMAKE_CXX_STANDARD=20 -DFMT_PEDANTIC=OFF"
 
-      - name: Upload .geode artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: geode-mod-android64
-          path: "build/*.geode"
-          if-no-files-found: error
+          name: Auto-Mofen-Release-Android64
+          path: ${{ steps.build.outputs.build-output }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: Auto Mofen ${{ inputs.tag }}
+          files: ${{ steps.build.outputs.build-output }}
