@@ -193,7 +193,7 @@ namespace {
         }
 
         if (isDemon) {
-            int sub = level ? level->m_demonDifficulty : 0;
+            int sub = level ? level->m_demonDifficulty : -1;
             if (sub == 3) {
                 out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else if (sub == 4) {
@@ -213,8 +213,17 @@ namespace {
             return out;
         }
 
-        // Auto uniquement si explicitement Auto (m_autoLevel ou GJDifficulty::Auto), jamais sur N/A (0)
-        bool isAuto = level && (level->m_autoLevel || level->m_difficulty == GJDifficulty::Auto);
+        int rawDiff = level ? static_cast<int>(level->m_difficulty) : -1;
+        if (rawDiff == -1) {
+            // N/A (-1) -> difficulty_00_btn_001.png
+            out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
+            if (!out.iconNode) out.iconNode = CCNode::create();
+            out.iconNode->setScale(0.62f);
+            return out;
+        }
+
+        // Auto uniquement si explicitement Auto (m_autoLevel), jamais sur N/A (-1)
+        bool isAuto = level && level->m_autoLevel;
         if (isAuto) {
             out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
@@ -222,7 +231,6 @@ namespace {
             return out;
         }
 
-        int rawDiff = level ? static_cast<int>(level->m_difficulty) : 0;
         if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
@@ -234,7 +242,7 @@ namespace {
         } else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) {
             out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
-            // N/A -> difficulty_00_btn_001.png
+            // N/A (-1) -> difficulty_00_btn_001.png
             out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
         }
 
@@ -830,39 +838,33 @@ namespace {
             m_menu->setTouchPriority(INT_MIN + 2);
             this->addChild(m_menu, 10);
 
-            CCPoint boxCenter = getBoxCenter();
-            float buttonsY = boxCenter.y + (currentBoxHeight() * 0.5f) + 18.f;
-
-            // OK (vert) : confirme et sauvegarde la position et la taille
-            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
+            // Bouton OK (gauche) : confirme et sauvegarde la position + taille, puis ferme l'overlay
+            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.34f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 saveConfirmedPlacement(m_currentX, m_currentY, m_currentScaleX, m_currentScaleY);
-                m_savedX = m_currentX;
-                m_savedY = m_currentY;
-                m_savedScaleX = m_currentScaleX;
-                m_savedScaleY = m_currentScaleY;
-                refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
+                auto pause = getActivePauseLayer();
+                this->removeFromParent();
+                if (pause) {
+                    PlacementConfig updated = getPlacementConfig();
+                    updated.editModeEnabled = false;
+                    refreshPauseWidget(pause, m_level, updated);
+                }
             });
+            m_menu->addChild(okBtn);
 
-            // R (vert) : ouvre la pop-up de reset (cases position & taille cochees de base + OK / Annuler)
-            auto resetSpr = ButtonSprite::create("R", "goldFont.fnt", "GJ_button_01.png", 0.42f);
+            // Bouton R (milieu) : ouvre la fenetre de reset position / taille
+            auto resetSpr = ButtonSprite::create("R", "goldFont.fnt", "GJ_button_04.png", 0.34f);
             auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
                 this->openResetPopup();
             });
+            m_menu->addChild(resetBtn);
 
-            // X (rouge) : ouvre la pop-up de confirmation pour revenir au dernier enregistrement (Oui / Non)
-            auto xSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
-            auto xBtn = CCMenuItemExt::createSpriteExtra(xSpr, [this](CCObject*) {
+            // Bouton X (droite) : demande confirmation pour revenir au dernier enregistrement
+            auto revertSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.34f);
+            auto revertBtn = CCMenuItemExt::createSpriteExtra(revertSpr, [this](CCObject*) {
                 this->openConfirmRevertPopup();
             });
-
-            okBtn->setPosition({boxCenter.x - 36.f, buttonsY});
-            resetBtn->setPosition({boxCenter.x, buttonsY});
-            xBtn->setPosition({boxCenter.x + 36.f, buttonsY});
-
-            m_menu->addChild(okBtn);
-            m_menu->addChild(resetBtn);
-            m_menu->addChild(xBtn);
+            m_menu->addChild(revertBtn);
 
             syncPositions();
             return true;
@@ -882,107 +884,200 @@ namespace {
         }
 
         bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("reset-options-popup"_spr) ||
-                this->getChildByID("confirm-revert-popup"_spr)) {
+            if (this->getChildByID("reset-options-popup"_spr) || this->getChildByID("confirm-revert-popup"_spr)) {
                 return true;
             }
+
             if (m_menu && m_menu->ccTouchBegan(touch, event)) {
+                m_dragMode = DragMode::None;
                 return true;
             }
 
-            CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
+            CCPoint pt = this->convertTouchToNodeSpace(touch);
 
-            CCPoint pts[8];
-            getHandlePositions(pts);
+            CCPoint handlePts[8];
+            getHandlePositions(handlePts);
             float hitRadius = 11.f;
             for (int i = 0; i < 8; ++i) {
-                if (std::fabs(localPos.x - pts[i].x) <= hitRadius &&
-                    std::fabs(localPos.y - pts[i].y) <= hitRadius) {
+                if (std::fabs(pt.x - handlePts[i].x) <= hitRadius &&
+                    std::fabs(pt.y - handlePts[i].y) <= hitRadius) {
                     m_dragMode = handleIndexToDragMode(i);
+                    m_startScaleX = m_currentScaleX;
+                    m_startScaleY = m_currentScaleY;
+
                     CCPoint c = getBoxCenter();
                     float hw = currentBoxWidth() * 0.5f;
                     float hh = currentBoxHeight() * 0.5f;
 
-                    bool movesLeft = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft);
-                    bool movesRight = (m_dragMode == DragMode::HandleTopRight || m_dragMode == DragMode::HandleRight || m_dragMode == DragMode::HandleBottomRight);
-                    bool movesTop = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight);
-                    bool movesBottom = (m_dragMode == DragMode::HandleBottomLeft || m_dragMode == DragMode::HandleBottom || m_dragMode == DragMode::HandleBottomRight);
-
-                    if (movesLeft) m_anchorX = c.x + hw;
-                    else if (movesRight) m_anchorX = c.x - hw;
-                    else m_anchorX = c.x;
-
-                    if (movesTop) m_anchorY = c.y - hh;
-                    else if (movesBottom) m_anchorY = c.y + hh;
-                    else m_anchorY = c.y;
-
-                    m_startSpanX = std::max(14.f, std::fabs(pts[i].x - m_anchorX));
-                    m_startSpanY = std::max(14.f, std::fabs(pts[i].y - m_anchorY));
-                    m_startScaleX = m_currentScaleX;
-                    m_startScaleY = m_currentScaleY;
+                    switch (m_dragMode) {
+                        case DragMode::HandleTopLeft:
+                            m_anchorX = c.x + hw;
+                            m_anchorY = c.y - hh;
+                            m_startSpanX = std::max(10.f, m_anchorX - pt.x);
+                            m_startSpanY = std::max(10.f, pt.y - m_anchorY);
+                            break;
+                        case DragMode::HandleTop:
+                            m_anchorX = c.x;
+                            m_anchorY = c.y - hh;
+                            m_startSpanX = currentBoxWidth();
+                            m_startSpanY = std::max(10.f, pt.y - m_anchorY);
+                            break;
+                        case DragMode::HandleTopRight:
+                            m_anchorX = c.x - hw;
+                            m_anchorY = c.y - hh;
+                            m_startSpanX = std::max(10.f, pt.x - m_anchorX);
+                            m_startSpanY = std::max(10.f, pt.y - m_anchorY);
+                            break;
+                        case DragMode::HandleRight:
+                            m_anchorX = c.x - hw;
+                            m_anchorY = c.y;
+                            m_startSpanX = std::max(10.f, pt.x - m_anchorX);
+                            m_startSpanY = currentBoxHeight();
+                            break;
+                        case DragMode::HandleBottomRight:
+                            m_anchorX = c.x - hw;
+                            m_anchorY = c.y + hh;
+                            m_startSpanX = std::max(10.f, pt.x - m_anchorX);
+                            m_startSpanY = std::max(10.f, m_anchorY - pt.y);
+                            break;
+                        case DragMode::HandleBottom:
+                            m_anchorX = c.x;
+                            m_anchorY = c.y + hh;
+                            m_startSpanX = currentBoxWidth();
+                            m_startSpanY = std::max(10.f, m_anchorY - pt.y);
+                            break;
+                        case DragMode::HandleBottomLeft:
+                            m_anchorX = c.x + hw;
+                            m_anchorY = c.y + hh;
+                            m_startSpanX = std::max(10.f, m_anchorX - pt.x);
+                            m_startSpanY = std::max(10.f, m_anchorY - pt.y);
+                            break;
+                        case DragMode::HandleLeft:
+                            m_anchorX = c.x + hw;
+                            m_anchorY = c.y;
+                            m_startSpanX = std::max(10.f, m_anchorX - pt.x);
+                            m_startSpanY = currentBoxHeight();
+                            break;
+                        default:
+                            break;
+                    }
                     return true;
                 }
             }
 
-            if (m_box && m_box->boundingBox().containsPoint(localPos)) {
+            CCPoint c = getBoxCenter();
+            float hw = currentBoxWidth() * 0.5f;
+            float hh = currentBoxHeight() * 0.5f;
+            if (pt.x >= c.x - hw && pt.x <= c.x + hw &&
+                pt.y >= c.y - hh && pt.y <= c.y + hh) {
                 m_dragMode = DragMode::MoveBox;
-                CCPoint boxCenter = getBoxCenter();
-                m_dragOffset = ccp(boxCenter.x - localPos.x, boxCenter.y - localPos.y);
+                m_dragOffset = ccp(c.x - pt.x, c.y - pt.y);
                 return true;
             }
 
-            return false;
+            m_dragMode = DragMode::None;
+            return true;
         }
 
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("reset-options-popup"_spr) ||
-                this->getChildByID("confirm-revert-popup"_spr)) {
+            if (this->getChildByID("reset-options-popup"_spr) || this->getChildByID("confirm-revert-popup"_spr)) {
                 return;
             }
+
             if (m_menu) {
                 m_menu->ccTouchMoved(touch, event);
             }
+
             if (m_dragMode == DragMode::None) return;
 
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-            CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
+            CCPoint pt = this->convertTouchToNodeSpace(touch);
 
             if (m_dragMode == DragMode::MoveBox) {
-                float newBoxX = std::clamp(localPos.x + m_dragOffset.x, 32.f, winSize.width - 32.f);
-                float newBoxY = std::clamp(localPos.y + m_dragOffset.y, 36.f, winSize.height - 58.f);
-                setBoxCenter(newBoxX, newBoxY);
+                setBoxCenter(pt.x + m_dragOffset.x, pt.y + m_dragOffset.y);
                 syncPositions();
                 return;
             }
 
-            bool affectsX = (m_dragMode != DragMode::HandleTop && m_dragMode != DragMode::HandleBottom);
-            bool affectsY = (m_dragMode != DragMode::HandleLeft && m_dragMode != DragMode::HandleRight);
-
+            float newW = currentBoxWidth();
+            float newH = currentBoxHeight();
             float newCenterX = getBoxCenter().x;
             float newCenterY = getBoxCenter().y;
 
-            if (affectsX) {
-                float curSpanX = std::max(14.f, std::fabs(localPos.x - m_anchorX));
-                float ratioX = curSpanX / std::max(14.f, m_startSpanX);
-                m_currentScaleX = std::clamp(m_startScaleX * ratioX, 0.35f, 3.0f);
-                float realHalfW = currentBoxWidth() * 0.5f;
-                if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft) {
-                    newCenterX = m_anchorX - realHalfW;
-                } else {
-                    newCenterX = m_anchorX + realHalfW;
+            switch (m_dragMode) {
+                case DragMode::HandleTopLeft: {
+                    float spanX = std::max(10.f, m_anchorX - pt.x);
+                    float spanY = std::max(10.f, pt.y - m_anchorY);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newH = currentBoxHeight();
+                    newCenterX = m_anchorX - (newW * 0.5f);
+                    newCenterY = m_anchorY + (newH * 0.5f);
+                    break;
                 }
-            }
-
-            if (affectsY) {
-                float curSpanY = std::max(14.f, std::fabs(localPos.y - m_anchorY));
-                float ratioY = curSpanY / std::max(14.f, m_startSpanY);
-                m_currentScaleY = std::clamp(m_startScaleY * ratioY, 0.35f, 3.0f);
-                float realHalfH = currentBoxHeight() * 0.5f;
-                if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight) {
-                    newCenterY = m_anchorY + realHalfH;
-                } else {
-                    newCenterY = m_anchorY - realHalfH;
+                case DragMode::HandleTop: {
+                    float spanY = std::max(10.f, pt.y - m_anchorY);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newH = currentBoxHeight();
+                    newCenterY = m_anchorY + (newH * 0.5f);
+                    break;
                 }
+                case DragMode::HandleTopRight: {
+                    float spanX = std::max(10.f, pt.x - m_anchorX);
+                    float spanY = std::max(10.f, pt.y - m_anchorY);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newH = currentBoxHeight();
+                    newCenterX = m_anchorX + (newW * 0.5f);
+                    newCenterY = m_anchorY + (newH * 0.5f);
+                    break;
+                }
+                case DragMode::HandleRight: {
+                    float spanX = std::max(10.f, pt.x - m_anchorX);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newCenterX = m_anchorX + (newW * 0.5f);
+                    break;
+                }
+                case DragMode::HandleBottomRight: {
+                    float spanX = std::max(10.f, pt.x - m_anchorX);
+                    float spanY = std::max(10.f, m_anchorY - pt.y);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newH = currentBoxHeight();
+                    newCenterX = m_anchorX + (newW * 0.5f);
+                    newCenterY = m_anchorY - (newH * 0.5f);
+                    break;
+                }
+                case DragMode::HandleBottom: {
+                    float spanY = std::max(10.f, m_anchorY - pt.y);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newH = currentBoxHeight();
+                    newCenterY = m_anchorY - (newH * 0.5f);
+                    break;
+                }
+                case DragMode::HandleBottomLeft: {
+                    float spanX = std::max(10.f, m_anchorX - pt.x);
+                    float spanY = std::max(10.f, m_anchorY - pt.y);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    m_currentScaleY = std::clamp(m_startScaleY * (spanY / m_startSpanY), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newH = currentBoxHeight();
+                    newCenterX = m_anchorX - (newW * 0.5f);
+                    newCenterY = m_anchorY - (newH * 0.5f);
+                    break;
+                }
+                case DragMode::HandleLeft: {
+                    float spanX = std::max(10.f, m_anchorX - pt.x);
+                    m_currentScaleX = std::clamp(m_startScaleX * (spanX / m_startSpanX), 0.35f, 3.0f);
+                    newW = currentBoxWidth();
+                    newCenterX = m_anchorX - (newW * 0.5f);
+                    break;
+                }
+                default:
+                    break;
             }
 
             setBoxCenter(newCenterX, newCenterY);
@@ -1018,15 +1113,16 @@ namespace {
     void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg) {
         if (!pause) return;
 
-        while (auto old = pause->getChildByID("compact-level-info"_spr)) {
-            old->removeFromParent();
+        if (auto existingBlock = pause->getChildByID("compact-level-info"_spr)) {
+            existingBlock->removeFromParent();
         }
-        while (auto oldOverlay = pause->getChildByID("configure-position-overlay"_spr)) {
-            oldOverlay->removeFromParent();
+        if (auto existingOverlay = pause->getChildByID("configure-position-overlay"_spr)) {
+            existingOverlay->removeFromParent();
         }
 
         if (cfg.editModeEnabled) {
-            if (auto overlay = ConfigurePositionOverlay::create(level, cfg)) {
+            auto overlay = ConfigurePositionOverlay::create(level, cfg);
+            if (overlay) {
                 overlay->setID("configure-position-overlay"_spr);
                 pause->addChild(overlay, kModOverlayZOrder);
             }
@@ -1054,6 +1150,14 @@ $execute {
     });
 
     listenForSettingChanges<bool>("afficher-mode-type", [refreshCurrentPause](bool) {
+        refreshCurrentPause();
+    });
+
+    listenForSettingChanges<bool>("configurer-position", [refreshCurrentPause](bool) {
+        refreshCurrentPause();
+    });
+
+    listenForSettingChanges<bool>("mode-edition", [refreshCurrentPause](bool) {
         refreshCurrentPause();
     });
 }
