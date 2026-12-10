@@ -1,32 +1,28 @@
 {
-	"geode": "4.0.0",
+	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2074",
-		"android": "2.2074",
-		"mac": "2.2074",
-		"ios": "2.2074"
+		"android": "2.2091",
+		"win": "2.2091",
+		"mac": "2.2091"
 	},
-	"id": "tonpseudo.pause-mode-info",
-	"name": "Pause Mode & Stars",
 	"version": "v1.0.0",
-	"developers": ["TonPseudo"],
-	"description": "Affiche le mode Classic / Plat., les etoiles/lunes et le rating dans le menu pause avec deplacement libre.",
+	"id": "hxnaksoo.auto-mofen",
+	"name": "Auto Mofen",
+	"developer": "hxnaksoo",
+	"description": "Affiche la difficulte, les recompenses et le mode du niveau dans le menu pause avec position configurable.",
 	"settings": {
-		"move-enabled": {
-			"name": "Déplacement",
-			"description": "Active le deplacement libre de l'affichage dans le menu pause et affiche les boutons de controle.",
-			"type": "bool",
-			"default": false
+		"configurer-position": {
+			"name": "Position du widget",
+			"description": "Ouvre l'ecran de configuration de position sur fond sombre.",
+			"type": "custom:configure-btn"
 		},
-		"show-stars-moons": {
-			"name": "Afficher le nombre d’etoiles/lunes",
-			"description": "Affiche le nombre d'etoiles ou de lunes du niveau.",
+		"afficher-etoiles-lunes": {
+			"name": "Afficher etoiles / lunes",
 			"type": "bool",
 			"default": true
 		},
-		"show-plat-or-classic": {
-			"name": "Afficher plat. Ou classic",
-			"description": "Affiche PLAT. en mode plateforme ou CLASSIC en mode classique.",
+		"afficher-mode-type": {
+			"name": "Afficher le mode (PLAT. / CLASSIC)",
 			"type": "bool",
 			"default": true
 		}
