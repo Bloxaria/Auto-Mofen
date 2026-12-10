@@ -19,7 +19,6 @@ namespace {
     };
 
     struct DifficultyChoice {
-        std::string title;
         CCNode* iconNode = nullptr;
         CCSprite* flameNode = nullptr;
     };
@@ -115,30 +114,32 @@ namespace {
         return nullptr;
     }
 
-    // Question : le niveau a-t-il une flamme / effet de rate special (ex: mythic / epic / etc.) ?
+    // Flamme de rating uniquement s'il y a un rating (Epic / Legendary / Mythic)
+    // Aucune flamme si aucun rating
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
         if (!level) return nullptr;
-        // On n'instancie une flamme que si une frame existe dans le cache (jamais de texture manquante)
-        if (level->m_isEpic > 0) {
-            if (auto s = firstExistingSprite({"epicEffect_01.png", "GJ_epicIcon_001.png"})) {
-                s->setScale(0.76f);
-                return s;
-            }
+
+        int epicState = level->m_isEpic;
+        if (epicState <= 0) {
+            return nullptr;
         }
-        return nullptr;
+
+        CCSprite* flame = nullptr;
+        if (epicState >= 3) {
+            flame = firstExistingSprite({"GJ_epicCoin3_001.png", "GJ_epicCoin2_001.png", "GJ_epicCoin_001.png"});
+        } else if (epicState == 2) {
+            flame = firstExistingSprite({"GJ_epicCoin2_001.png", "GJ_epicCoin_001.png"});
+        } else {
+            flame = firstExistingSprite({"GJ_epicCoin_001.png"});
+        }
+
+        if (flame) {
+            flame->setScale(0.68f);
+        }
+        return flame;
     }
 
-    // Arbre de questions principal :
-    // 1. Est-ce que le niveau est un Demon ?
-    //    - Oui : a-t-il un sous-demon (1..5) ?
-    //        * Oui -> toujours preciser le sous-demon ("EASY DEMON", "MEDIUM DEMON", "HARD DEMON", "INSANE DEMON", "EXTREME DEMON")
-    //        * Non -> "DEMON"
-    //      Puis verifier s'il a une flamme / rate.
-    //    - Non : est-il Auto ?
-    //        * Oui -> "AUTO"
-    //        * Non -> est-il N/A (0) ?
-    //            + Oui -> "N/A" (avec flamme si applicable, sinon icone N/A simple)
-    //            + Non -> Easy / Normal / Hard / Harder / Insane
+    // Retourne l'icone (avec son titre deja integre dans l'image) et la flamme eventuelle
     DifficultyChoice evaluateLevelDifficulty(GJGameLevel* level) {
         DifficultyChoice out;
         out.flameNode = askFlameIfPresent(level);
@@ -150,54 +151,24 @@ namespace {
 
         if (isDemon) {
             int sub = level ? level->m_demonDifficulty : 0;
-            if (sub == 1) {
-                out.title = "EASY\nDEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_easy_btn_001.png",
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
-            } else if (sub == 2) {
-                out.title = "MEDIUM\nDEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_medium_btn_001.png",
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
-            } else if (sub == 3) {
-                out.title = "HARD\nDEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_hard_btn_001.png",
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
+            if (sub == 3) {
+                // Easy Demon
+                out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else if (sub == 4) {
-                out.title = "INSANE\nDEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_insane_btn_001.png",
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
+                // Medium Demon
+                out.iconNode = firstExistingSprite({"difficulty_08_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            } else if (sub == 0) {
+                // Hard Demon
+                out.iconNode = firstExistingSprite({"difficulty_06_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else if (sub == 5) {
-                out.title = "EXTREME\nDEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_extreme_btn_001.png",
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
+                // Insane Demon
+                out.iconNode = firstExistingSprite({"difficulty_09_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            } else if (sub == 6) {
+                // Extreme Demon
+                out.iconNode = firstExistingSprite({"difficulty_10_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else {
-                // Pas de sous-demon specifie : Demon tout court
-                out.title = "DEMON";
-                out.iconNode = firstExistingSprite({
-                    "diffIcon_demon_btn_001.png",
-                    "diffIcon_06_btn_001.png",
-                    "diffIcon_00_btn_001.png"
-                });
+                // Demon generique / par defaut
+                out.iconNode = firstExistingSprite({"difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             }
 
             if (!out.iconNode) out.iconNode = CCNode::create();
@@ -205,40 +176,28 @@ namespace {
             return out;
         }
 
-        // Pas un Demon : est-ce un niveau Auto ?
         int rawDiff = level ? static_cast<int>(level->m_difficulty) : 0;
         bool isAuto = level && (level->m_autoLevel || rawDiff < 0 || level->m_difficulty == GJDifficulty::Auto);
         if (isAuto) {
-            out.title = "AUTO";
-            out.iconNode = firstExistingSprite({
-                "diffIcon_auto_btn_001.png",
-                "diffIcon_00_btn_001.png"
-            });
+            out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
             out.iconNode->setScale(0.70f);
             return out;
         }
 
-        // Ni Demon ni Auto : verifier Easy / Normal / Hard / Harder / Insane / N/A
         if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
-            out.title = "EASY";
-            out.iconNode = firstExistingSprite({"diffIcon_01_btn_001.png", "diffIcon_00_btn_001.png"});
+            out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
-            out.title = "NORMAL";
-            out.iconNode = firstExistingSprite({"diffIcon_02_btn_001.png", "diffIcon_00_btn_001.png"});
+            out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 3 || (level && level->m_difficulty == GJDifficulty::Hard)) {
-            out.title = "HARD";
-            out.iconNode = firstExistingSprite({"diffIcon_03_btn_001.png", "diffIcon_00_btn_001.png"});
+            out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 4 || (level && level->m_difficulty == GJDifficulty::Harder)) {
-            out.title = "HARDER";
-            out.iconNode = firstExistingSprite({"diffIcon_04_btn_001.png", "diffIcon_00_btn_001.png"});
+            out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) {
-            out.title = "INSANE";
-            out.iconNode = firstExistingSprite({"diffIcon_05_btn_001.png", "diffIcon_00_btn_001.png"});
+            out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
-            // N/A (avec ou sans flamme selon askFlameIfPresent)
-            out.title = "N/A";
-            out.iconNode = firstExistingSprite({"diffIcon_00_btn_001.png"});
+            // NA
+            out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
         }
 
         if (!out.iconNode) out.iconNode = CCNode::create();
@@ -262,25 +221,35 @@ namespace {
         float yCursor = 0.f;
         DifficultyChoice choice = evaluateLevelDifficulty(level);
 
-        auto iconHolder = CCNode::create();
-        iconHolder->setPosition({0.f, yCursor});
-        if (choice.flameNode) {
-            iconHolder->addChild(choice.flameNode, -1);
-        }
+        // Difficulte (avec son titre deja dans l'image) centree en haut du bloc
         if (choice.iconNode) {
-            iconHolder->addChild(choice.iconNode, 1);
+            choice.iconNode->setPosition({0.f, yCursor});
+            root->addChild(choice.iconNode, 1);
         }
-        root->addChild(iconHolder);
 
-        yCursor -= 22.f;
+        float diffHeight = 28.f;
+        if (choice.iconNode) {
+            auto sz = choice.iconNode->getContentSize();
+            float scaledH = sz.height * choice.iconNode->getScaleY();
+            if (scaledH > 1.f) {
+                diffHeight = scaledH;
+            }
+        }
+        yCursor -= (diffHeight * 0.5f) + 6.f;
 
-        if (!choice.title.empty()) {
-            auto diffLbl = CCLabelBMFont::create(choice.title.c_str(), "bigFont.fnt");
-            diffLbl->setAlignment(kCCTextAlignmentCenter);
-            diffLbl->setScale(0.27f);
-            diffLbl->setPosition({0.f, yCursor});
-            root->addChild(diffLbl);
-            yCursor -= (choice.title.find('\n') != std::string::npos) ? 18.f : 11.f;
+        // Flamme centree juste en dessous de la difficulte (uniquement si presente)
+        if (choice.flameNode) {
+            float flameH = 18.f;
+            auto fSz = choice.flameNode->getContentSize();
+            float scaledFlameH = fSz.height * choice.flameNode->getScaleY();
+            if (scaledFlameH > 1.f) {
+                flameH = scaledFlameH;
+            }
+            choice.flameNode->setPosition({0.f, yCursor - (flameH * 0.5f)});
+            root->addChild(choice.flameNode, 2);
+            yCursor -= flameH + 6.f;
+        } else {
+            yCursor -= 4.f;
         }
 
         bool isPlatformer = level ? level->isPlatformer() : false;
