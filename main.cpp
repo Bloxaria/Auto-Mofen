@@ -40,13 +40,8 @@ namespace {
 
     void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg);
 
-    float defaultNativeX(CCSize const& winSize) {
-        return winSize.width - 36.f;
-    }
-
-    float defaultNativeY(CCSize const& winSize) {
-        return winSize.height * 0.56f;
-    }
+    float defaultNativeX(CCSize const& winSize) { return winSize.width - 36.f; }
+    float defaultNativeY(CCSize const& winSize) { return winSize.height * 0.56f; }
 
     bool readBoolSettingSafe(char const* key, bool fallback) {
         auto mod = Mod::get();
@@ -56,19 +51,14 @@ namespace {
 
     bool isEditModeSettingEnabled() {
         auto mod = Mod::get();
-        if (mod->hasSetting("configurer-position")) {
-            return mod->getSettingValue<bool>("configurer-position");
-        }
-        if (mod->hasSetting("mode-edition")) {
-            return mod->getSettingValue<bool>("mode-edition");
-        }
+        if (mod->hasSetting("configurer-position")) return mod->getSettingValue<bool>("configurer-position");
+        if (mod->hasSetting("mode-edition")) return mod->getSettingValue<bool>("mode-edition");
         return mod->getSavedValue<bool>("configurer_position_enabled", false);
     }
 
     PlacementConfig getPlacementConfig() {
         auto mod = Mod::get();
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-
         PlacementConfig cfg;
         cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
         cfg.x = mod->getSavedValue<float>("pos_x", defaultNativeX(winSize));
@@ -77,12 +67,10 @@ namespace {
         cfg.editModeEnabled = isEditModeSettingEnabled();
         cfg.showStarsOrMoons = readBoolSettingSafe("afficher-etoiles-lunes", true);
         cfg.showModeType = readBoolSettingSafe("afficher-mode-type", true);
-
         if (!cfg.initialized) {
             cfg.x = defaultNativeX(winSize);
             cfg.y = defaultNativeY(winSize);
         }
-
         return cfg;
     }
 
@@ -101,9 +89,7 @@ namespace {
         if (!children) return nullptr;
         for (unsigned int i = 0; i < children->count(); ++i) {
             if (auto child = static_cast<CCNode*>(children->objectAtIndex(i))) {
-                if (auto found = findPauseLayerRecursive(child)) {
-                    return found;
-                }
+                if (auto found = findPauseLayerRecursive(child)) return found;
             }
         }
         return nullptr;
@@ -117,9 +103,7 @@ namespace {
 
     GJGameLevel* resolveCurrentLevel() {
         if (auto playLayer = PlayLayer::get()) {
-            if (playLayer->m_level) {
-                return playLayer->m_level;
-            }
+            if (playLayer->m_level) return playLayer->m_level;
         }
         return nullptr;
     }
@@ -138,20 +122,13 @@ namespace {
     }
 
     CCSprite* firstExistingSprite(std::initializer_list<char const*> names) {
-        for (char const* n : names) {
-            if (auto s = safeSprite(n)) return s;
-        }
+        for (char const* n : names) if (auto s = safeSprite(n)) return s;
         return nullptr;
     }
 
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
-        if (!level) return nullptr;
-
+        if (!level || level->m_isEpic <= 0) return nullptr;
         int epicState = level->m_isEpic;
-        if (epicState <= 0) {
-            return nullptr;
-        }
-
         CCSprite* flame = nullptr;
         if (epicState >= 3) {
             flame = firstExistingSprite({"GJ_epicCoin3_001.png", "GJ_epicCoin2_001.png", "GJ_epicCoin_001.png"});
@@ -160,75 +137,42 @@ namespace {
         } else {
             flame = firstExistingSprite({"GJ_epicCoin_001.png"});
         }
-
-        if (flame) {
-            flame->setScale(0.38f);
-        }
+        if (flame) flame->setScale(0.38f);
         return flame;
     }
 
     DifficultyChoice evaluateLevelDifficulty(GJGameLevel* level) {
         DifficultyChoice out;
         out.flameNode = askFlameIfPresent(level);
-
-        bool isDemon = false;
-        if (level) {
-            isDemon = (level->m_demon > 0) || (static_cast<int>(level->m_difficulty) >= 6);
-        }
-
+        bool isDemon = level && ((level->m_demon > 0) || static_cast<int>(level->m_difficulty) >= 6);
         if (isDemon) {
-            int sub = level ? level->m_demonDifficulty : 0;
-            if (sub == 3) {
-                out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            } else if (sub == 4) {
-                out.iconNode = firstExistingSprite({"difficulty_08_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            } else if (sub == 0) {
-                out.iconNode = firstExistingSprite({"difficulty_06_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            } else if (sub == 5) {
-                out.iconNode = firstExistingSprite({"difficulty_09_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            } else if (sub == 6) {
-                out.iconNode = firstExistingSprite({"difficulty_10_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            } else {
-                out.iconNode = firstExistingSprite({"difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
-            }
-
+            int sub = level->m_demonDifficulty;
+            if (sub == 3) out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            else if (sub == 4) out.iconNode = firstExistingSprite({"difficulty_08_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            else if (sub == 0) out.iconNode = firstExistingSprite({"difficulty_06_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            else if (sub == 5) out.iconNode = firstExistingSprite({"difficulty_09_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            else if (sub == 6) out.iconNode = firstExistingSprite({"difficulty_10_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
+            else out.iconNode = firstExistingSprite({"difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
             out.iconNode->setScale(0.68f);
             return out;
         }
-
         int rawDiff = level ? static_cast<int>(level->m_difficulty) : 0;
         bool isAuto = level && (level->m_autoLevel || rawDiff < 0 || level->m_difficulty == GJDifficulty::Auto);
-        if (isAuto) {
-            out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
-            if (!out.iconNode) out.iconNode = CCNode::create();
-            out.iconNode->setScale(0.68f);
-            return out;
-        }
-
-        if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
-            out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
-            out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 3 || (level && level->m_difficulty == GJDifficulty::Hard)) {
-            out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 4 || (level && level->m_difficulty == GJDifficulty::Harder)) {
-            out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) {
-            out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
-        } else {
-            out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
-        }
-
+        if (isAuto) out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
+        else if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
+        else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
+        else if (rawDiff == 3 || (level && level->m_difficulty == GJDifficulty::Hard)) out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
+        else if (rawDiff == 4 || (level && level->m_difficulty == GJDifficulty::Harder)) out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
+        else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
+        else out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
         if (!out.iconNode) out.iconNode = CCNode::create();
         out.iconNode->setScale(0.68f);
         return out;
     }
 
     CCSprite* createRewardSprite(bool isPlatformer) {
-        if (isPlatformer) {
-            return firstExistingSprite({"GJ_moonsIcon_001.png", "moon_small01_001.png"});
-        }
+        if (isPlatformer) return firstExistingSprite({"GJ_moonsIcon_001.png", "moon_small01_001.png"});
         return firstExistingSprite({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
@@ -241,70 +185,52 @@ namespace {
 
         float yCursor = 0.f;
         DifficultyChoice choice = evaluateLevelDifficulty(level);
-
         if (choice.iconNode) {
             choice.iconNode->setPosition({0.f, yCursor});
             root->addChild(choice.iconNode, 1);
         }
-
         float diffHeight = 32.f;
         if (choice.iconNode) {
-            auto sz = choice.iconNode->getContentSize();
-            float scaledH = sz.height * choice.iconNode->getScaleY();
-            if (scaledH > 1.f) {
-                diffHeight = scaledH;
-            }
+            float scaledH = choice.iconNode->getContentSize().height * choice.iconNode->getScaleY();
+            if (scaledH > 1.f) diffHeight = scaledH;
         }
-        yCursor -= (diffHeight * 0.5f) + 6.f;
-
+        // Keep the epic badge below the complete difficulty icon with a clear visual gap.
+        yCursor -= (diffHeight * 0.5f) + 9.f;
         if (choice.flameNode) {
-            float flameH = 12.f;
-            auto fSz = choice.flameNode->getContentSize();
-            float scaledFlameH = fSz.height * choice.flameNode->getScaleY();
-            if (scaledFlameH > 1.f) {
-                flameH = scaledFlameH;
-            }
+            float flameH = choice.flameNode->getContentSize().height * choice.flameNode->getScaleY();
+            if (flameH <= 1.f) flameH = 12.f;
             choice.flameNode->setPosition({0.f, yCursor - (flameH * 0.5f)});
             root->addChild(choice.flameNode, 2);
-            yCursor -= flameH + 6.f;
+            yCursor -= flameH + 7.f;
         } else {
             yCursor -= 4.f;
         }
 
         bool isPlatformer = level ? level->isPlatformer() : false;
         int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
-
         if (cfg.showStarsOrMoons && count > 0) {
             auto row = CCNode::create();
             row->setPosition({0.f, yCursor});
-
             auto numLbl = CCLabelBMFont::create(fmt::format("{}", count).c_str(), "bigFont.fnt");
             numLbl->setAnchorPoint({1.f, 0.5f});
             numLbl->setScale(0.30f);
             numLbl->setPosition({-2.f, 0.f});
             row->addChild(numLbl);
-
             if (auto rewSpr = createRewardSprite(isPlatformer)) {
                 rewSpr->setAnchorPoint({0.f, 0.5f});
                 rewSpr->setScale(0.44f);
                 rewSpr->setPosition({2.f, 0.f});
                 row->addChild(rewSpr);
             }
-
             root->addChild(row);
             yCursor -= 12.f;
         }
-
         if (cfg.showModeType) {
-            auto modeLbl = CCLabelBMFont::create(
-                isPlatformer ? "PLAT." : "CLASSIC",
-                "bigFont.fnt"
-            );
+            auto modeLbl = CCLabelBMFont::create(isPlatformer ? "PLAT." : "CLASSIC", "bigFont.fnt");
             modeLbl->setScale(0.28f);
             modeLbl->setPosition({0.f, yCursor});
             root->addChild(modeLbl);
         }
-
         return root;
     }
 
@@ -312,158 +238,96 @@ namespace {
     protected:
         bool m_resetPos = true;
         bool m_resetSize = true;
-        CCMenuItemToggler* m_posToggle = nullptr;
-        CCMenuItemToggler* m_sizeToggle = nullptr;
-        std::function<void(bool resetPos, bool resetSize)> m_onConfirm;
+        std::function<void(bool, bool)> m_onConfirm;
 
         bool init(std::function<void(bool, bool)> onConfirm) {
             if (!CCLayerColor::initWithColor({0, 0, 0, 175})) return false;
             m_onConfirm = std::move(onConfirm);
-
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             this->setContentSize(winSize);
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
-
             auto panel = CCScale9Sprite::create("GJ_square01.png");
             panel->setContentSize({230.f, 130.f});
             panel->setAnchorPoint({0.5f, 0.5f});
             panel->setPosition({winSize.width * 0.5f, winSize.height * 0.5f});
             this->addChild(panel, 1);
-
             auto title = CCLabelBMFont::create("REINITIALISER", "goldFont.fnt");
             title->setScale(0.45f);
             title->setPosition({winSize.width * 0.5f, winSize.height * 0.5f + 46.f});
             this->addChild(title, 2);
-
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             menu->setTouchPriority(INT_MIN);
             this->addChild(menu, 5);
-
-            m_posToggle = CCMenuItemToggler::createWithStandardSprites(
-                this,
-                menu_selector(ResetOptionsPopup::onTogglePos),
-                0.7f
-            );
-            m_posToggle->toggle(m_resetPos);
-            m_posToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f + 16.f});
-            menu->addChild(m_posToggle);
-
+            auto posToggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(ResetOptionsPopup::onTogglePos), 0.7f);
+            posToggle->toggle(m_resetPos);
+            posToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f + 16.f});
+            menu->addChild(posToggle);
             auto posLbl = CCLabelBMFont::create("Reset la position", "bigFont.fnt");
             posLbl->setAnchorPoint({0.f, 0.5f});
             posLbl->setScale(0.32f);
             posLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f + 16.f});
             this->addChild(posLbl, 2);
-
-            m_sizeToggle = CCMenuItemToggler::createWithStandardSprites(
-                this,
-                menu_selector(ResetOptionsPopup::onToggleSize),
-                0.7f
-            );
-            m_sizeToggle->toggle(m_resetSize);
-            m_sizeToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f - 10.f});
-            menu->addChild(m_sizeToggle);
-
+            auto sizeToggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(ResetOptionsPopup::onToggleSize), 0.7f);
+            sizeToggle->toggle(m_resetSize);
+            sizeToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f - 10.f});
+            menu->addChild(sizeToggle);
             auto sizeLbl = CCLabelBMFont::create("Reset la taille", "bigFont.fnt");
             sizeLbl->setAnchorPoint({0.f, 0.5f});
             sizeLbl->setScale(0.32f);
             sizeLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f - 10.f});
             this->addChild(sizeLbl, 2);
-
-            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
-            auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
-                if (m_onConfirm) {
-                    m_onConfirm(m_resetPos, m_resetSize);
-                }
+            auto okBtn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f), [this](CCObject*) {
+                if (m_onConfirm) m_onConfirm(m_resetPos, m_resetSize);
                 this->removeFromParent();
             });
             okBtn->setPosition({winSize.width * 0.5f - 46.f, winSize.height * 0.5f - 42.f});
             menu->addChild(okBtn);
-
-            auto cancelSpr = ButtonSprite::create("Annuler", "goldFont.fnt", "GJ_button_06.png", 0.40f);
-            auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
+            auto cancelBtn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("Annuler", "goldFont.fnt", "GJ_button_06.png", 0.40f), [this](CCObject*) {
                 this->removeFromParent();
             });
             cancelBtn->setPosition({winSize.width * 0.5f + 46.f, winSize.height * 0.5f - 42.f});
             menu->addChild(cancelBtn);
-
             return true;
         }
-
-        void onTogglePos(CCObject*) {
-            m_resetPos = !m_resetPos;
-        }
-
-        void onToggleSize(CCObject*) {
-            m_resetSize = !m_resetSize;
-        }
-
+        void onTogglePos(CCObject*) { m_resetPos = !m_resetPos; }
+        void onToggleSize(CCObject*) { m_resetSize = !m_resetSize; }
         void registerWithTouchDispatcher() override {
-            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
-                this,
-                INT_MIN + 1,
-                true
-            );
+            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, INT_MIN + 1, true);
         }
-
         void onExit() override {
             CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
             CCLayerColor::onExit();
         }
-
         bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
             auto children = this->getChildren();
-            if (children) {
-                for (unsigned int i = 0; i < children->count(); ++i) {
-                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
-                        if (menu->ccTouchBegan(touch, event)) return true;
-                    }
+            if (children) for (unsigned int i = 0; i < children->count(); ++i) {
+                if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
+                    if (menu->ccTouchBegan(touch, event)) return true;
                 }
             }
             return true;
         }
-
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
             auto children = this->getChildren();
-            if (children) {
-                for (unsigned int i = 0; i < children->count(); ++i) {
-                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
-                        menu->ccTouchMoved(touch, event);
-                    }
-                }
-            }
+            if (children) for (unsigned int i = 0; i < children->count(); ++i)
+                if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) menu->ccTouchMoved(touch, event);
         }
-
         void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
             auto children = this->getChildren();
-            if (children) {
-                for (unsigned int i = 0; i < children->count(); ++i) {
-                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
-                        menu->ccTouchEnded(touch, event);
-                    }
-                }
-            }
+            if (children) for (unsigned int i = 0; i < children->count(); ++i)
+                if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) menu->ccTouchEnded(touch, event);
         }
-
         void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
             auto children = this->getChildren();
-            if (children) {
-                for (unsigned int i = 0; i < children->count(); ++i) {
-                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
-                        menu->ccTouchCancelled(touch, event);
-                    }
-                }
-            }
+            if (children) for (unsigned int i = 0; i < children->count(); ++i)
+                if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) menu->ccTouchCancelled(touch, event);
         }
-
     public:
         static ResetOptionsPopup* create(std::function<void(bool, bool)> onConfirm) {
             auto ret = new ResetOptionsPopup();
-            if (ret && ret->init(std::move(onConfirm))) {
-                ret->autorelease();
-                return ret;
-            }
+            if (ret && ret->init(std::move(onConfirm))) { ret->autorelease(); return ret; }
             CC_SAFE_DELETE(ret);
             return nullptr;
         }
@@ -475,334 +339,246 @@ namespace {
         PlacementConfig m_cfg;
         float m_confirmedX = 0.f;
         float m_confirmedY = 0.f;
-        float m_confirmedScale = 1.0f;
-
+        float m_confirmedScale = 1.f;
         float m_currentX = 0.f;
         float m_currentY = 0.f;
-        float m_currentScale = 1.0f;
-
+        float m_currentScale = 1.f;
         CCNode* m_previewWidget = nullptr;
         CCScale9Sprite* m_box = nullptr;
         CCLayerColor* m_handles[8] = {nullptr};
         CCMenu* m_menu = nullptr;
-
         DragMode m_dragMode = DragMode::None;
         CCPoint m_dragOffset = ccp(0.f, 0.f);
         float m_dragStartDist = 1.f;
-        float m_dragStartScale = 1.0f;
+        float m_dragStartScale = 1.f;
+        CCPoint m_dragStartCenter = ccp(0.f, 0.f);
+        CCPoint m_resizeAnchor = ccp(0.f, 0.f);
+        int m_dragHandleIndex = -1;
 
         static constexpr float kBaseBoxWidth = 68.f;
         static constexpr float kBaseBoxHeight = 86.f;
         static constexpr float kBaseBoxOffsetY = -14.f;
         static constexpr float kHandleSize = 8.f;
 
-        float currentBoxWidth() const {
-            return kBaseBoxWidth * m_currentScale;
-        }
-
-        float currentBoxHeight() const {
-            return kBaseBoxHeight * m_currentScale;
-        }
-
-        CCPoint getBoxCenter() const {
-            return ccp(m_currentX, m_currentY + (kBaseBoxOffsetY * m_currentScale));
-        }
+        float currentBoxWidth() const { return kBaseBoxWidth * m_currentScale; }
+        float currentBoxHeight() const { return kBaseBoxHeight * m_currentScale; }
+        CCPoint getBoxCenter() const { return ccp(m_currentX, m_currentY + (kBaseBoxOffsetY * m_currentScale)); }
 
         void getHandlePositions(CCPoint outPts[8]) const {
             CCPoint c = getBoxCenter();
-            float hw = currentBoxWidth() * 0.5f;
-            float hh = currentBoxHeight() * 0.5f;
-
-            outPts[0] = ccp(c.x - hw, c.y + hh);
-            outPts[1] = ccp(c.x,      c.y + hh);
-            outPts[2] = ccp(c.x + hw, c.y + hh);
-            outPts[3] = ccp(c.x + hw, c.y);
-            outPts[4] = ccp(c.x + hw, c.y - hh);
-            outPts[5] = ccp(c.x,      c.y - hh);
-            outPts[6] = ccp(c.x - hw, c.y - hh);
-            outPts[7] = ccp(c.x - hw, c.y);
+            float hw = currentBoxWidth() * 0.5f, hh = currentBoxHeight() * 0.5f;
+            outPts[0] = ccp(c.x - hw, c.y + hh); outPts[1] = ccp(c.x, c.y + hh);
+            outPts[2] = ccp(c.x + hw, c.y + hh); outPts[3] = ccp(c.x + hw, c.y);
+            outPts[4] = ccp(c.x + hw, c.y - hh); outPts[5] = ccp(c.x, c.y - hh);
+            outPts[6] = ccp(c.x - hw, c.y - hh); outPts[7] = ccp(c.x - hw, c.y);
         }
-
         DragMode handleIndexToDragMode(int idx) const {
             switch (idx) {
-                case 0: return DragMode::HandleTopLeft;
-                case 1: return DragMode::HandleTop;
-                case 2: return DragMode::HandleTopRight;
-                case 3: return DragMode::HandleRight;
-                case 4: return DragMode::HandleBottomRight;
-                case 5: return DragMode::HandleBottom;
-                case 6: return DragMode::HandleBottomLeft;
-                case 7: return DragMode::HandleLeft;
+                case 0: return DragMode::HandleTopLeft; case 1: return DragMode::HandleTop;
+                case 2: return DragMode::HandleTopRight; case 3: return DragMode::HandleRight;
+                case 4: return DragMode::HandleBottomRight; case 5: return DragMode::HandleBottom;
+                case 6: return DragMode::HandleBottomLeft; case 7: return DragMode::HandleLeft;
                 default: return DragMode::None;
             }
         }
-
         void rebuildPreviewWidget() {
-            if (m_previewWidget) {
-                m_previewWidget->removeFromParent();
-                m_previewWidget = nullptr;
-            }
+            if (m_previewWidget) { m_previewWidget->removeFromParent(); m_previewWidget = nullptr; }
             PlacementConfig drawCfg = m_cfg;
-            drawCfg.x = m_currentX;
-            drawCfg.y = m_currentY;
-            drawCfg.scale = m_currentScale;
+            drawCfg.x = m_currentX; drawCfg.y = m_currentY; drawCfg.scale = m_currentScale;
             m_previewWidget = buildCompactInfoBlock(m_level, drawCfg);
             this->addChild(m_previewWidget, 3);
         }
-
         void syncPositions() {
             if (m_previewWidget) {
                 m_previewWidget->setPosition({m_currentX, m_currentY});
                 m_previewWidget->setScale(m_currentScale);
             }
-
             CCPoint boxCenter = getBoxCenter();
-            float bw = currentBoxWidth();
-            float bh = currentBoxHeight();
-
-            if (m_box) {
-                m_box->setContentSize({bw, bh});
-                m_box->setPosition(boxCenter);
-            }
-
-            CCPoint pts[8];
-            getHandlePositions(pts);
-            for (int i = 0; i < 8; ++i) {
-                if (m_handles[i]) {
-                    m_handles[i]->setPosition({
-                        pts[i].x - (kHandleSize * 0.5f),
-                        pts[i].y - (kHandleSize * 0.5f)
-                    });
-                }
-            }
-
+            float bw = currentBoxWidth(), bh = currentBoxHeight();
+            if (m_box) { m_box->setContentSize({bw, bh}); m_box->setPosition(boxCenter); }
+            CCPoint pts[8]; getHandlePositions(pts);
+            for (int i = 0; i < 8; ++i) if (m_handles[i])
+                m_handles[i]->setPosition({pts[i].x - kHandleSize * 0.5f, pts[i].y - kHandleSize * 0.5f});
             if (m_menu) {
-                float buttonsY = boxCenter.y + (bh * 0.5f) + 18.f;
+                float buttonsY = boxCenter.y + bh * 0.5f + 18.f;
                 auto children = m_menu->getChildren();
                 if (children && children->count() >= 3) {
-                    if (auto b0 = static_cast<CCNode*>(children->objectAtIndex(0))) {
-                        b0->setPosition({boxCenter.x - 36.f, buttonsY});
-                    }
-                    if (auto b1 = static_cast<CCNode*>(children->objectAtIndex(1))) {
-                        b1->setPosition({boxCenter.x, buttonsY});
-                    }
-                    if (auto b2 = static_cast<CCNode*>(children->objectAtIndex(2))) {
-                        b2->setPosition({boxCenter.x + 36.f, buttonsY});
-                    }
+                    static_cast<CCNode*>(children->objectAtIndex(0))->setPosition({boxCenter.x - 36.f, buttonsY});
+                    static_cast<CCNode*>(children->objectAtIndex(1))->setPosition({boxCenter.x, buttonsY});
+                    static_cast<CCNode*>(children->objectAtIndex(2))->setPosition({boxCenter.x + 36.f, buttonsY});
                 }
             }
         }
-
         void openResetPopup() {
             if (this->getChildByID("reset-options-popup"_spr)) return;
             auto popup = ResetOptionsPopup::create([this](bool resetPos, bool resetSize) {
                 auto ws = CCDirector::sharedDirector()->getWinSize();
-                if (resetPos) {
-                    m_currentX = defaultNativeX(ws);
-                    m_currentY = defaultNativeY(ws);
-                }
-                if (resetSize) {
-                    m_currentScale = 1.0f;
-                }
-                this->syncPositions();
+                if (resetPos) { m_currentX = defaultNativeX(ws); m_currentY = defaultNativeY(ws); }
+                if (resetSize) m_currentScale = 1.f;
+                syncPositions();
             });
-            if (popup) {
-                popup->setID("reset-options-popup"_spr);
-                this->addChild(popup, 100);
+            if (popup) { popup->setID("reset-options-popup"_spr); this->addChild(popup, 100); }
+        }
+        void confirmCurrentPlacement() {
+            saveConfirmedPlacement(m_currentX, m_currentY, m_currentScale);
+            m_confirmedX = m_currentX; m_confirmedY = m_currentY; m_confirmedScale = m_currentScale;
+            m_cfg.x = m_currentX; m_cfg.y = m_currentY; m_cfg.scale = m_currentScale;
+            if (auto pause = getActivePauseLayer()) {
+                if (auto widget = pause->getChildByID("compact-level-info"_spr)) {
+                    widget->setPosition({m_currentX, m_currentY});
+                    widget->setScale(m_currentScale);
+                }
             }
+            // OK records a checkpoint but leaves the editor open for another adjustment.
+        }
+        void resizeFromHandle(CCPoint p) {
+            CCPoint c = m_dragStartCenter;
+            float startW = kBaseBoxWidth * m_dragStartScale;
+            float startH = kBaseBoxHeight * m_dragStartScale;
+            float scale = m_dragStartScale;
+            int idx = m_dragHandleIndex;
+            bool corner = idx == 0 || idx == 2 || idx == 4 || idx == 6;
+            if (corner) {
+                float dx0 = c.x - m_resizeAnchor.x, dy0 = c.y - m_resizeAnchor.y;
+                float dx = p.x - m_resizeAnchor.x, dy = p.y - m_resizeAnchor.y;
+                float startDist = std::max(1.f, std::sqrt(dx0 * dx0 + dy0 * dy0));
+                float distance = std::sqrt(dx * dx + dy * dy);
+                scale = std::clamp(m_dragStartScale * distance / startDist, 0.5f, 2.f);
+                bool right = idx == 2 || idx == 4;
+                bool top = idx == 0 || idx == 2;
+                c.x = m_resizeAnchor.x + (right ? 1.f : -1.f) * (kBaseBoxWidth * scale * 0.5f);
+                c.y = m_resizeAnchor.y + (top ? 1.f : -1.f) * (kBaseBoxHeight * scale * 0.5f);
+            } else if (idx == 1 || idx == 5) {
+                bool top = idx == 1;
+                float anchorY = m_resizeAnchor.y;
+                scale = std::clamp(std::fabs(p.y - anchorY) / kBaseBoxHeight, 0.5f, 2.f);
+                c.y = anchorY + (top ? 1.f : -1.f) * (kBaseBoxHeight * scale * 0.5f);
+                c.x = m_dragStartCenter.x;
+            } else {
+                bool right = idx == 3;
+                float anchorX = m_resizeAnchor.x;
+                scale = std::clamp(std::fabs(p.x - anchorX) / kBaseBoxWidth, 0.5f, 2.f);
+                c.x = anchorX + (right ? 1.f : -1.f) * (kBaseBoxWidth * scale * 0.5f);
+                c.y = m_dragStartCenter.y;
+            }
+            m_currentScale = scale;
+            // Keep the opposite edge/corner stationary instead of scaling around the box center.
+            m_currentX = c.x;
+            m_currentY = c.y - kBaseBoxOffsetY * scale;
+            syncPositions();
         }
 
         bool init(GJGameLevel* level, PlacementConfig const& cfg) {
-            if (!CCLayerColor::initWithColor({0, 0, 0, 185})) return false;
-            m_level = level;
-            m_cfg = cfg;
-            m_confirmedX = cfg.x;
-            m_confirmedY = cfg.y;
-            m_confirmedScale = cfg.scale;
-
-            m_currentX = cfg.x;
-            m_currentY = cfg.y;
-            m_currentScale = cfg.scale;
-
+            // This is a lightweight editor, not a full-screen modal: pause buttons remain visible and usable.
+            if (!CCLayerColor::initWithColor({0, 0, 0, 0})) return false;
+            m_level = level; m_cfg = cfg;
+            m_confirmedX = m_currentX = cfg.x;
+            m_confirmedY = m_currentY = cfg.y;
+            m_confirmedScale = m_currentScale = cfg.scale;
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             this->setContentSize(winSize);
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
-
             auto title = CCLabelBMFont::create("PAUSE DIFFICULTY", "goldFont.fnt");
-            title->setScale(0.45f);
-            title->setPosition({winSize.width * 0.5f, winSize.height - 28.f});
+            title->setScale(0.45f); title->setPosition({winSize.width * 0.5f, winSize.height - 28.f});
             this->addChild(title, 5);
-
             rebuildPreviewWidget();
-
             m_box = CCScale9Sprite::create("GJ_square07.png");
             m_box->setContentSize({currentBoxWidth(), currentBoxHeight()});
-            m_box->setAnchorPoint({0.5f, 0.5f});
-            m_box->setColor({155, 155, 155});
-            m_box->setOpacity(180);
-            m_box->setPosition(getBoxCenter());
-            this->addChild(m_box, 2);
-
+            m_box->setAnchorPoint({0.5f, 0.5f}); m_box->setColor({155, 155, 155}); m_box->setOpacity(180);
+            m_box->setPosition(getBoxCenter()); this->addChild(m_box, 2);
             for (int i = 0; i < 8; ++i) {
-                auto h = CCLayerColor::create({255, 255, 255, 255}, kHandleSize, kHandleSize);
-                this->addChild(h, 6);
-                m_handles[i] = h;
+                m_handles[i] = CCLayerColor::create({255, 255, 255, 255}, kHandleSize, kHandleSize);
+                this->addChild(m_handles[i], 6);
             }
-
-            m_menu = CCMenu::create();
-            m_menu->setPosition({0.f, 0.f});
-            m_menu->setTouchPriority(INT_MIN + 1);
-            this->addChild(m_menu, 10);
-
-            CCPoint boxCenter = getBoxCenter();
-            float buttonsY = boxCenter.y + (currentBoxHeight() * 0.5f) + 18.f;
-
-            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
-            auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
-                saveConfirmedPlacement(m_currentX, m_currentY, m_currentScale);
-                refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
-                this->removeFromParent();
+            m_menu = CCMenu::create(); m_menu->setPosition({0.f, 0.f});
+            m_menu->setTouchPriority(INT_MIN + 1); this->addChild(m_menu, 10);
+            auto okBtn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f), [this](CCObject*) {
+                confirmCurrentPlacement();
             });
-
-            auto resetSpr = ButtonSprite::create("R", "goldFont.fnt", "GJ_button_01.png", 0.42f);
-            auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
-                this->openResetPopup();
+            auto resetBtn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("R", "goldFont.fnt", "GJ_button_01.png", 0.42f), [this](CCObject*) {
+                openResetPopup();
             });
-
-            auto cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
-            auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
-                m_currentX = m_confirmedX;
-                m_currentY = m_confirmedY;
-                m_currentScale = m_confirmedScale;
-                this->removeFromParent();
+            auto cancelBtn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f), [this](CCObject*) {
+                // X rolls back only to the last OK checkpoint; it does not close the editor or pause menu.
+                m_currentX = m_confirmedX; m_currentY = m_confirmedY; m_currentScale = m_confirmedScale;
+                syncPositions();
             });
-
-            okBtn->setPosition({boxCenter.x - 36.f, buttonsY});
-            resetBtn->setPosition({boxCenter.x, buttonsY});
-            cancelBtn->setPosition({boxCenter.x + 36.f, buttonsY});
-
-            m_menu->addChild(okBtn);
-            m_menu->addChild(resetBtn);
-            m_menu->addChild(cancelBtn);
-
+            m_menu->addChild(okBtn); m_menu->addChild(resetBtn); m_menu->addChild(cancelBtn);
             syncPositions();
             return true;
         }
-
         void registerWithTouchDispatcher() override {
-            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
-                this,
-                INT_MIN + 2,
-                true
-            );
+            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, INT_MIN + 2, true);
         }
-
         void onExit() override {
             CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
             CCLayerColor::onExit();
         }
-
         bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("reset-options-popup"_spr)) {
-                return true;
-            }
-            if (m_menu && m_menu->ccTouchBegan(touch, event)) {
-                return true;
-            }
-
+            if (this->getChildByID("reset-options-popup"_spr)) return true;
+            if (m_menu && m_menu->ccTouchBegan(touch, event)) return true;
             CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
-
-            CCPoint pts[8];
-            getHandlePositions(pts);
-            float hitRadius = 11.f;
+            CCPoint pts[8]; getHandlePositions(pts);
             for (int i = 0; i < 8; ++i) {
-                if (std::fabs(localPos.x - pts[i].x) <= hitRadius &&
-                    std::fabs(localPos.y - pts[i].y) <= hitRadius) {
-                    m_dragMode = handleIndexToDragMode(i);
-                    CCPoint c = getBoxCenter();
-                    float dx = localPos.x - c.x;
-                    float dy = localPos.y - c.y;
-                    m_dragStartDist = std::max(8.f, std::sqrt(dx * dx + dy * dy));
-                    m_dragStartScale = m_currentScale;
+                if (std::fabs(localPos.x - pts[i].x) <= 11.f && std::fabs(localPos.y - pts[i].y) <= 11.f) {
+                    m_dragMode = handleIndexToDragMode(i); m_dragHandleIndex = i;
+                    m_dragStartCenter = getBoxCenter(); m_dragStartScale = m_currentScale;
+                    bool right = i == 2 || i == 3 || i == 4;
+                    bool top = i == 0 || i == 1 || i == 2;
+                    bool left = i == 0 || i == 6 || i == 7;
+                    bool bottom = i == 4 || i == 5 || i == 6;
+                    m_resizeAnchor = ccp(m_dragStartCenter.x + (left ? 1.f : (right ? -1.f : 0.f)) * currentBoxWidth() * 0.5f,
+                                         m_dragStartCenter.y + (bottom ? 1.f : (top ? -1.f : 0.f)) * currentBoxHeight() * 0.5f);
+                    float dx = localPos.x - m_resizeAnchor.x, dy = localPos.y - m_resizeAnchor.y;
+                    m_dragStartDist = std::max(1.f, std::sqrt(dx * dx + dy * dy));
                     return true;
                 }
             }
-
             if (m_box && m_box->boundingBox().containsPoint(localPos)) {
                 m_dragMode = DragMode::MoveBox;
                 CCPoint boxCenter = getBoxCenter();
                 m_dragOffset = ccp(boxCenter.x - localPos.x, boxCenter.y - localPos.y);
+                return true;
             }
-            return true;
+            // Let touches outside the widget/editor controls reach the native pause menu.
+            m_dragMode = DragMode::None;
+            return false;
         }
-
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("reset-options-popup"_spr)) {
-                return;
-            }
-            if (m_menu) {
-                m_menu->ccTouchMoved(touch, event);
-            }
+            if (this->getChildByID("reset-options-popup"_spr)) return;
+            if (m_menu) m_menu->ccTouchMoved(touch, event);
             if (m_dragMode == DragMode::None) return;
-
             auto winSize = CCDirector::sharedDirector()->getWinSize();
-            CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
-
+            CCPoint p = this->convertToNodeSpace(touch->getLocation());
             if (m_dragMode == DragMode::MoveBox) {
-                float newBoxX = std::clamp(localPos.x + m_dragOffset.x, 32.f, winSize.width - 32.f);
-                float newBoxY = std::clamp(localPos.y + m_dragOffset.y, 36.f, winSize.height - 58.f);
-                m_currentX = newBoxX;
-                m_currentY = newBoxY - (kBaseBoxOffsetY * m_currentScale);
+                float bx = std::clamp(p.x + m_dragOffset.x, 32.f, winSize.width - 32.f);
+                float by = std::clamp(p.y + m_dragOffset.y, 36.f, winSize.height - 58.f);
+                m_currentX = bx; m_currentY = by - kBaseBoxOffsetY * m_currentScale;
                 syncPositions();
-            } else {
-                CCPoint c = getBoxCenter();
-                float dx = localPos.x - c.x;
-                float dy = localPos.y - c.y;
-                float curDist = std::max(8.f, std::sqrt(dx * dx + dy * dy));
-                float ratio = curDist / m_dragStartDist;
-                m_currentScale = std::clamp(m_dragStartScale * ratio, 0.5f, 2.0f);
-                syncPositions();
-            }
+            } else resizeFromHandle(p);
         }
-
         void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
-            if (m_menu) {
-                m_menu->ccTouchEnded(touch, event);
-            }
-            m_dragMode = DragMode::None;
+            if (m_menu) m_menu->ccTouchEnded(touch, event);
+            m_dragMode = DragMode::None; m_dragHandleIndex = -1;
         }
-
         void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
-            if (m_menu) {
-                m_menu->ccTouchCancelled(touch, event);
-            }
-            m_dragMode = DragMode::None;
+            if (m_menu) m_menu->ccTouchCancelled(touch, event);
+            m_dragMode = DragMode::None; m_dragHandleIndex = -1;
         }
-
     public:
         static ConfigurePositionOverlay* create(GJGameLevel* level, PlacementConfig const& cfg) {
             auto ret = new ConfigurePositionOverlay();
-            if (ret && ret->init(level, cfg)) {
-                ret->autorelease();
-                return ret;
-            }
-            CC_SAFE_DELETE(ret);
-            return nullptr;
+            if (ret && ret->init(level, cfg)) { ret->autorelease(); return ret; }
+            CC_SAFE_DELETE(ret); return nullptr;
         }
     };
 
     void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg) {
         if (!pause) return;
-        if (auto old = pause->getChildByID("compact-level-info"_spr)) {
-            old->removeFromParent();
-        }
-        auto block = buildCompactInfoBlock(level, cfg);
-        pause->addChild(block, 30);
-
-        if (auto oldOverlay = pause->getChildByID("configure-position-overlay"_spr)) {
-            oldOverlay->removeFromParent();
-        }
+        if (auto old = pause->getChildByID("compact-level-info"_spr)) old->removeFromParent();
+        pause->addChild(buildCompactInfoBlock(level, cfg), 30);
+        if (auto oldOverlay = pause->getChildByID("configure-position-overlay"_spr)) oldOverlay->removeFromParent();
         if (cfg.editModeEnabled) {
             if (auto overlay = ConfigurePositionOverlay::create(level, cfg)) {
                 overlay->setID("configure-position-overlay"_spr);
@@ -823,12 +599,6 @@ $execute {
     auto refreshCurrentPause = []() {
         refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
     };
-
-    listenForSettingChanges<bool>("afficher-etoiles-lunes", [refreshCurrentPause](bool) {
-        refreshCurrentPause();
-    });
-
-    listenForSettingChanges<bool>("afficher-mode-type", [refreshCurrentPause](bool) {
-        refreshCurrentPause();
-    });
+    listenForSettingChanges<bool>("afficher-etoiles-lunes", [refreshCurrentPause](bool) { refreshCurrentPause(); });
+    listenForSettingChanges<bool>("afficher-mode-type", [refreshCurrentPause](bool) { refreshCurrentPause(); });
 }
