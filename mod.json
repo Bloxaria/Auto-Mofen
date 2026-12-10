@@ -1,30 +1,31 @@
 {
-	"geode": "6.1.0",
-	"gd": {
-		"android": "2.2091",
-		"win": "2.2091",
-		"mac": "2.2091"
-	},
-	"version": "v1.0.0",
-	"id": "hxnaksoo.auto-mofen",
-	"name": "Auto Mofen",
-	"developer": "hxnaksoo",
-	"description": "Affiche la difficulte, les recompenses et le mode du niveau dans le menu pause avec position configurable.",
-	"settings": {
-		"configurer-position": {
-			"name": "Position du widget",
-			"description": "Ouvre l'ecran de configuration de position sur fond sombre.",
-			"type": "custom:configure-btn"
-		},
-		"afficher-etoiles-lunes": {
-			"name": "Afficher etoiles / lunes",
-			"type": "bool",
-			"default": true
-		},
-		"afficher-mode-type": {
-			"name": "Afficher le mode (PLAT. / CLASSIC)",
-			"type": "bool",
-			"default": true
-		}
-	}
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091",
+        "ios": "2.2091"
+    },
+    "version": "v1.0.0",
+    "id": "hxnaksoo.pause-difficulty",
+    "name": "Pause Difficulty",
+    "developer": "hxnaksoo",
+    "description": "Affiche la difficulte du niveau, sa flamme, les etoiles/lunes et le mode en pause.",
+    "settings": {
+        "configurer-position": {
+            "name": "Configurer position",
+            "type": "bool",
+            "default": false
+        },
+        "afficher-etoiles-lunes": {
+            "name": "Afficher etoiles / lunes",
+            "type": "bool",
+            "default": true
+        },
+        "afficher-mode-type": {
+            "name": "Afficher le mode (PLAT. / CLASSIC)",
+            "type": "bool",
+            "default": true
+        }
+    }
 }
