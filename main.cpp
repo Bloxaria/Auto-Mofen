@@ -13,7 +13,8 @@ namespace {
     struct PlacementConfig {
         float x = 0.f;
         float y = 0.f;
-        float scale = 1.0f;
+        float scaleX = 1.0f;
+        float scaleY = 1.0f;
         bool initialized = false;
         bool editModeEnabled = false;
         bool showStarsOrMoons = true;
@@ -73,7 +74,11 @@ namespace {
         cfg.initialized = mod->getSavedValue<bool>("pos_initialized", false);
         cfg.x = mod->getSavedValue<float>("pos_x", defaultNativeX(winSize));
         cfg.y = mod->getSavedValue<float>("pos_y", defaultNativeY(winSize));
-        cfg.scale = std::clamp(mod->getSavedValue<float>("widget_scale", 1.0f), 0.5f, 2.0f);
+
+        float legacyScale = mod->getSavedValue<float>("widget_scale", 1.0f);
+        cfg.scaleX = std::clamp(mod->getSavedValue<float>("widget_scale_x", legacyScale), 0.35f, 3.0f);
+        cfg.scaleY = std::clamp(mod->getSavedValue<float>("widget_scale_y", legacyScale), 0.35f, 3.0f);
+
         cfg.editModeEnabled = isEditModeSettingEnabled();
         cfg.showStarsOrMoons = readBoolSettingSafe("afficher-etoiles-lunes", true);
         cfg.showModeType = readBoolSettingSafe("afficher-mode-type", true);
@@ -86,12 +91,16 @@ namespace {
         return cfg;
     }
 
-    void saveConfirmedPlacement(float x, float y, float scale) {
+    void saveConfirmedPlacement(float x, float y, float scaleX, float scaleY) {
         auto mod = Mod::get();
+        float clampedX = std::clamp(scaleX, 0.35f, 3.0f);
+        float clampedY = std::clamp(scaleY, 0.35f, 3.0f);
         mod->setSavedValue("pos_initialized", true);
         mod->setSavedValue("pos_x", x);
         mod->setSavedValue("pos_y", y);
-        mod->setSavedValue("widget_scale", std::clamp(scale, 0.5f, 2.0f));
+        mod->setSavedValue("widget_scale_x", clampedX);
+        mod->setSavedValue("widget_scale_y", clampedY);
+        mod->setSavedValue("widget_scale", (clampedX + clampedY) * 0.5f);
     }
 
     CCNode* findPauseLayerRecursive(CCNode* node) {
@@ -145,6 +154,7 @@ namespace {
     }
 
     // Flamme de rating uniquement s'il y a un rating (Epic / Legendary / Mythic)
+    // Plus grande que la difficulte et placee derriere elle
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
         if (!level) return nullptr;
 
@@ -163,7 +173,7 @@ namespace {
         }
 
         if (flame) {
-            flame->setScale(0.45f);
+            flame->setScale(0.88f);
         }
         return flame;
     }
@@ -194,7 +204,7 @@ namespace {
             }
 
             if (!out.iconNode) out.iconNode = CCNode::create();
-            out.iconNode->setScale(0.68f);
+            out.iconNode->setScale(0.62f);
             return out;
         }
 
@@ -203,7 +213,7 @@ namespace {
         if (isAuto) {
             out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
-            out.iconNode->setScale(0.68f);
+            out.iconNode->setScale(0.62f);
             return out;
         }
 
@@ -222,7 +232,7 @@ namespace {
         }
 
         if (!out.iconNode) out.iconNode = CCNode::create();
-        out.iconNode->setScale(0.68f);
+        out.iconNode->setScale(0.62f);
         return out;
     }
 
@@ -233,25 +243,26 @@ namespace {
         return firstExistingSprite({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
-    // Difficulte et flamme sur le meme X et meme Y ({0.f, 0.f} dans root)
+    // Flamme derriere la difficulte (z=0), difficulte devant (z=2), meme X et meme Y ({0.f, 0.f})
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
         auto root = CCNode::create();
         root->setID("compact-level-info"_spr);
         root->setAnchorPoint({0.5f, 0.5f});
         root->setPosition({cfg.x, cfg.y});
-        root->setScale(cfg.scale);
+        root->setScaleX(cfg.scaleX);
+        root->setScaleY(cfg.scaleY);
 
         float yCursor = 0.f;
         DifficultyChoice choice = evaluateLevelDifficulty(level);
 
-        if (choice.iconNode) {
-            choice.iconNode->setPosition({0.f, 0.f});
-            root->addChild(choice.iconNode, 1);
-        }
-
         if (choice.flameNode) {
             choice.flameNode->setPosition({0.f, 0.f});
-            root->addChild(choice.flameNode, 2);
+            root->addChild(choice.flameNode, 0);
+        }
+
+        if (choice.iconNode) {
+            choice.iconNode->setPosition({0.f, 0.f});
+            root->addChild(choice.iconNode, 2);
         }
 
         float diffHeight = 32.f;
@@ -262,7 +273,15 @@ namespace {
                 diffHeight = scaledH;
             }
         }
-        yCursor -= (diffHeight * 0.5f) + 6.f;
+        float flameExtraBottom = 0.f;
+        if (choice.flameNode) {
+            auto fSz = choice.flameNode->getContentSize();
+            float fH = fSz.height * choice.flameNode->getScaleY();
+            if (fH > diffHeight) {
+                flameExtraBottom = (fH - diffHeight) * 0.35f;
+            }
+        }
+        yCursor -= (diffHeight * 0.5f) + flameExtraBottom + 8.f;
 
         bool isPlatformer = level ? level->isPlatformer() : false;
         int count = level ? std::max(0, static_cast<int>(level->m_stars)) : 0;
@@ -468,11 +487,13 @@ namespace {
         PlacementConfig m_cfg;
         float m_confirmedX = 0.f;
         float m_confirmedY = 0.f;
-        float m_confirmedScale = 1.0f;
+        float m_confirmedScaleX = 1.0f;
+        float m_confirmedScaleY = 1.0f;
 
         float m_currentX = 0.f;
         float m_currentY = 0.f;
-        float m_currentScale = 1.0f;
+        float m_currentScaleX = 1.0f;
+        float m_currentScaleY = 1.0f;
 
         CCNode* m_previewWidget = nullptr;
         CCScale9Sprite* m_box = nullptr;
@@ -481,8 +502,12 @@ namespace {
 
         DragMode m_dragMode = DragMode::None;
         CCPoint m_dragOffset = ccp(0.f, 0.f);
-        float m_dragStartDist = 1.f;
-        float m_dragStartScale = 1.0f;
+        float m_anchorX = 0.f;
+        float m_anchorY = 0.f;
+        float m_startHalfW = 34.f;
+        float m_startHalfH = 43.f;
+        float m_startScaleX = 1.0f;
+        float m_startScaleY = 1.0f;
 
         static constexpr float kBaseBoxWidth = 68.f;
         static constexpr float kBaseBoxHeight = 86.f;
@@ -490,15 +515,20 @@ namespace {
         static constexpr float kHandleSize = 8.f;
 
         float currentBoxWidth() const {
-            return kBaseBoxWidth * m_currentScale;
+            return kBaseBoxWidth * m_currentScaleX;
         }
 
         float currentBoxHeight() const {
-            return kBaseBoxHeight * m_currentScale;
+            return kBaseBoxHeight * m_currentScaleY;
         }
 
         CCPoint getBoxCenter() const {
-            return ccp(m_currentX, m_currentY + (kBaseBoxOffsetY * m_currentScale));
+            return ccp(m_currentX, m_currentY + (kBaseBoxOffsetY * m_currentScaleY));
+        }
+
+        void setBoxCenter(float cx, float cy) {
+            m_currentX = cx;
+            m_currentY = cy - (kBaseBoxOffsetY * m_currentScaleY);
         }
 
         void getHandlePositions(CCPoint outPts[8]) const {
@@ -506,6 +536,8 @@ namespace {
             float hw = currentBoxWidth() * 0.5f;
             float hh = currentBoxHeight() * 0.5f;
 
+            // 0: Top-Left, 1: Top, 2: Top-Right, 3: Right
+            // 4: Bottom-Right, 5: Bottom, 6: Bottom-Left, 7: Left
             outPts[0] = ccp(c.x - hw, c.y + hh);
             outPts[1] = ccp(c.x,      c.y + hh);
             outPts[2] = ccp(c.x + hw, c.y + hh);
@@ -538,7 +570,8 @@ namespace {
             PlacementConfig drawCfg = m_cfg;
             drawCfg.x = m_currentX;
             drawCfg.y = m_currentY;
-            drawCfg.scale = m_currentScale;
+            drawCfg.scaleX = m_currentScaleX;
+            drawCfg.scaleY = m_currentScaleY;
             m_previewWidget = buildCompactInfoBlock(m_level, drawCfg);
             this->addChild(m_previewWidget, 3);
         }
@@ -546,7 +579,8 @@ namespace {
         void syncPositions() {
             if (m_previewWidget) {
                 m_previewWidget->setPosition({m_currentX, m_currentY});
-                m_previewWidget->setScale(m_currentScale);
+                m_previewWidget->setScaleX(m_currentScaleX);
+                m_previewWidget->setScaleY(m_currentScaleY);
             }
 
             CCPoint boxCenter = getBoxCenter();
@@ -595,7 +629,8 @@ namespace {
                     m_currentY = defaultNativeY(ws);
                 }
                 if (resetSize) {
-                    m_currentScale = 1.0f;
+                    m_currentScaleX = 1.0f;
+                    m_currentScaleY = 1.0f;
                 }
                 this->syncPositions();
             });
@@ -606,16 +641,18 @@ namespace {
         }
 
         bool init(GJGameLevel* level, PlacementConfig const& cfg) {
-            if (!CCLayerColor::initWithColor({0, 0, 0, 185})) return false;
+            if (!CCLayerColor::initWithColor({0, 0, 0, 140})) return false;
             m_level = level;
             m_cfg = cfg;
             m_confirmedX = cfg.x;
             m_confirmedY = cfg.y;
-            m_confirmedScale = cfg.scale;
+            m_confirmedScaleX = cfg.scaleX;
+            m_confirmedScaleY = cfg.scaleY;
 
             m_currentX = cfg.x;
             m_currentY = cfg.y;
-            m_currentScale = cfg.scale;
+            m_currentScaleX = cfg.scaleX;
+            m_currentScaleY = cfg.scaleY;
 
             auto winSize = CCDirector::sharedDirector()->getWinSize();
             this->setContentSize(winSize);
@@ -653,7 +690,7 @@ namespace {
 
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
-                saveConfirmedPlacement(m_currentX, m_currentY, m_currentScale);
+                saveConfirmedPlacement(m_currentX, m_currentY, m_currentScaleX, m_currentScaleY);
                 refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
                 this->removeFromParent();
             });
@@ -665,9 +702,13 @@ namespace {
 
             auto cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
             auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
-                m_currentX = m_confirmedX;
-                m_currentY = m_confirmedY;
-                m_currentScale = m_confirmedScale;
+                PlacementConfig revertCfg = m_cfg;
+                revertCfg.x = m_confirmedX;
+                revertCfg.y = m_confirmedY;
+                revertCfg.scaleX = m_confirmedScaleX;
+                revertCfg.scaleY = m_confirmedScaleY;
+                revertCfg.editModeEnabled = false;
+                refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), revertCfg);
                 this->removeFromParent();
             });
 
@@ -714,10 +755,27 @@ namespace {
                     std::fabs(localPos.y - pts[i].y) <= hitRadius) {
                     m_dragMode = handleIndexToDragMode(i);
                     CCPoint c = getBoxCenter();
-                    float dx = localPos.x - c.x;
-                    float dy = localPos.y - c.y;
-                    m_dragStartDist = std::max(8.f, std::sqrt(dx * dx + dy * dy));
-                    m_dragStartScale = m_currentScale;
+                    float hw = currentBoxWidth() * 0.5f;
+                    float hh = currentBoxHeight() * 0.5f;
+
+                    // Ancre le bord / coin oppose comme dans Paint
+                    bool movesLeft = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft);
+                    bool movesRight = (m_dragMode == DragMode::HandleTopRight || m_dragMode == DragMode::HandleRight || m_dragMode == DragMode::HandleBottomRight);
+                    bool movesTop = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight);
+                    bool movesBottom = (m_dragMode == DragMode::HandleBottomLeft || m_dragMode == DragMode::HandleBottom || m_dragMode == DragMode::HandleBottomRight);
+
+                    if (movesLeft) m_anchorX = c.x + hw;
+                    else if (movesRight) m_anchorX = c.x - hw;
+                    else m_anchorX = c.x;
+
+                    if (movesTop) m_anchorY = c.y - hh;
+                    else if (movesBottom) m_anchorY = c.y + hh;
+                    else m_anchorY = c.y;
+
+                    m_startHalfW = hw;
+                    m_startHalfH = hh;
+                    m_startScaleX = m_currentScaleX;
+                    m_startScaleY = m_currentScaleY;
                     return true;
                 }
             }
@@ -745,18 +803,41 @@ namespace {
             if (m_dragMode == DragMode::MoveBox) {
                 float newBoxX = std::clamp(localPos.x + m_dragOffset.x, 32.f, winSize.width - 32.f);
                 float newBoxY = std::clamp(localPos.y + m_dragOffset.y, 36.f, winSize.height - 58.f);
-                m_currentX = newBoxX;
-                m_currentY = newBoxY - (kBaseBoxOffsetY * m_currentScale);
+                setBoxCenter(newBoxX, newBoxY);
                 syncPositions();
-            } else {
-                CCPoint c = getBoxCenter();
-                float dx = localPos.x - c.x;
-                float dy = localPos.y - c.y;
-                float curDist = std::max(8.f, std::sqrt(dx * dx + dy * dy));
-                float ratio = curDist / m_dragStartDist;
-                m_currentScale = std::clamp(m_dragStartScale * ratio, 0.5f, 2.0f);
-                syncPositions();
+                return;
             }
+
+            bool affectsX = (m_dragMode != DragMode::HandleTop && m_dragMode != DragMode::HandleBottom);
+            bool affectsY = (m_dragMode != DragMode::HandleLeft && m_dragMode != DragMode::HandleRight);
+
+            float newCenterX = getBoxCenter().x;
+            float newCenterY = getBoxCenter().y;
+
+            if (affectsX) {
+                float newW = std::clamp(std::fabs(localPos.x - m_anchorX), 24.f, 240.f);
+                m_currentScaleX = std::clamp(m_startScaleX * (newW / std::max(1.f, m_startHalfW)), 0.35f, 3.0f);
+                float realHalfW = currentBoxWidth() * 0.5f;
+                if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft) {
+                    newCenterX = m_anchorX - realHalfW;
+                } else {
+                    newCenterX = m_anchorX + realHalfW;
+                }
+            }
+
+            if (affectsY) {
+                float newH = std::clamp(std::fabs(localPos.y - m_anchorY), 28.f, 260.f);
+                m_currentScaleY = std::clamp(m_startScaleY * (newH / std::max(1.f, m_startHalfH)), 0.35f, 3.0f);
+                float realHalfH = currentBoxHeight() * 0.5f;
+                if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight) {
+                    newCenterY = m_anchorY + realHalfH;
+                } else {
+                    newCenterY = m_anchorY - realHalfH;
+                }
+            }
+
+            setBoxCenter(newCenterX, newCenterY);
+            syncPositions();
         }
 
         void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
