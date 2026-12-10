@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
 #include <string>
 
@@ -12,7 +13,7 @@ using namespace geode::prelude;
 namespace {
     constexpr int kModWidgetZOrder = 9999;
     constexpr int kModOverlayZOrder = 10000;
-    constexpr int kModConfirmPopupZOrder = 10010;
+    constexpr int kModPopupZOrder = 10010;
 
     struct PlacementConfig {
         float x = 0.f;
@@ -324,8 +325,170 @@ namespace {
         return root;
     }
 
-    // Popup de confirmation "Are you sure to reset?" avec Yes / No
-    class ConfirmResetPopup : public CCLayer {
+    // Pop-up du bouton R : cases cochees de base ("Reset la position" et "Reset la taille") + <OK> <Annuler>
+    class ResetOptionsPopup : public CCLayer {
+    protected:
+        bool m_resetPos = true;
+        bool m_resetSize = true;
+        CCMenuItemToggler* m_posToggle = nullptr;
+        CCMenuItemToggler* m_sizeToggle = nullptr;
+        std::function<void(bool resetPos, bool resetSize)> m_onConfirm;
+
+        bool init(std::function<void(bool, bool)> onConfirm) {
+            if (!CCLayer::init()) return false;
+            m_onConfirm = std::move(onConfirm);
+
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            this->setContentSize(winSize);
+            this->setTouchEnabled(true);
+            this->setTouchMode(kCCTouchesOneByOne);
+
+            auto panel = CCScale9Sprite::create("GJ_square01.png");
+            panel->setContentSize({230.f, 126.f});
+            panel->setAnchorPoint({0.5f, 0.5f});
+            panel->setPosition({winSize.width * 0.5f, winSize.height * 0.5f});
+            this->addChild(panel, 1);
+
+            auto title = CCLabelBMFont::create("RESET", "goldFont.fnt");
+            title->setScale(0.45f);
+            title->setPosition({winSize.width * 0.5f, winSize.height * 0.5f + 44.f});
+            this->addChild(title, 2);
+
+            auto menu = CCMenu::create();
+            menu->setPosition({0.f, 0.f});
+            menu->setTouchPriority(INT_MIN);
+            this->addChild(menu, 5);
+
+            m_posToggle = CCMenuItemToggler::createWithStandardSprites(
+                this,
+                menu_selector(ResetOptionsPopup::onTogglePos),
+                0.7f
+            );
+            m_posToggle->toggle(m_resetPos);
+            m_posToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f + 15.f});
+            menu->addChild(m_posToggle);
+
+            auto posLbl = CCLabelBMFont::create("Reset la position", "bigFont.fnt");
+            posLbl->setAnchorPoint({0.f, 0.5f});
+            posLbl->setScale(0.32f);
+            posLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f + 15.f});
+            this->addChild(posLbl, 2);
+
+            m_sizeToggle = CCMenuItemToggler::createWithStandardSprites(
+                this,
+                menu_selector(ResetOptionsPopup::onToggleSize),
+                0.7f
+            );
+            m_sizeToggle->toggle(m_resetSize);
+            m_sizeToggle->setPosition({winSize.width * 0.5f - 78.f, winSize.height * 0.5f - 10.f});
+            menu->addChild(m_sizeToggle);
+
+            auto sizeLbl = CCLabelBMFont::create("Reset la taille", "bigFont.fnt");
+            sizeLbl->setAnchorPoint({0.f, 0.5f});
+            sizeLbl->setScale(0.32f);
+            sizeLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f - 10.f});
+            this->addChild(sizeLbl, 2);
+
+            auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.40f);
+            auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
+                if (m_onConfirm) {
+                    m_onConfirm(m_resetPos, m_resetSize);
+                }
+                this->removeFromParent();
+            });
+            okBtn->setPosition({winSize.width * 0.5f - 46.f, winSize.height * 0.5f - 40.f});
+            menu->addChild(okBtn);
+
+            auto cancelSpr = ButtonSprite::create("Annuler", "goldFont.fnt", "GJ_button_06.png", 0.38f);
+            auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
+                this->removeFromParent();
+            });
+            cancelBtn->setPosition({winSize.width * 0.5f + 46.f, winSize.height * 0.5f - 40.f});
+            menu->addChild(cancelBtn);
+
+            return true;
+        }
+
+        void onTogglePos(CCObject*) {
+            m_resetPos = !m_resetPos;
+        }
+
+        void onToggleSize(CCObject*) {
+            m_resetSize = !m_resetSize;
+        }
+
+        void registerWithTouchDispatcher() override {
+            CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
+                this,
+                INT_MIN + 1,
+                true
+            );
+        }
+
+        void onExit() override {
+            CCDirector::sharedDirector()->getTouchDispatcher()->removeDelegate(this);
+            CCLayer::onExit();
+        }
+
+        bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+            auto children = this->getChildren();
+            if (children) {
+                for (unsigned int i = 0; i < children->count(); ++i) {
+                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
+                        if (menu->ccTouchBegan(touch, event)) return true;
+                    }
+                }
+            }
+            return true;
+        }
+
+        void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
+            auto children = this->getChildren();
+            if (children) {
+                for (unsigned int i = 0; i < children->count(); ++i) {
+                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
+                        menu->ccTouchMoved(touch, event);
+                    }
+                }
+            }
+        }
+
+        void ccTouchEnded(CCTouch* touch, CCEvent* event) override {
+            auto children = this->getChildren();
+            if (children) {
+                for (unsigned int i = 0; i < children->count(); ++i) {
+                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
+                        menu->ccTouchEnded(touch, event);
+                    }
+                }
+            }
+        }
+
+        void ccTouchCancelled(CCTouch* touch, CCEvent* event) override {
+            auto children = this->getChildren();
+            if (children) {
+                for (unsigned int i = 0; i < children->count(); ++i) {
+                    if (auto menu = dynamic_cast<CCMenu*>(children->objectAtIndex(i))) {
+                        menu->ccTouchCancelled(touch, event);
+                    }
+                }
+            }
+        }
+
+    public:
+        static ResetOptionsPopup* create(std::function<void(bool, bool)> onConfirm) {
+            auto ret = new ResetOptionsPopup();
+            if (ret && ret->init(std::move(onConfirm))) {
+                ret->autorelease();
+                return ret;
+            }
+            CC_SAFE_DELETE(ret);
+            return nullptr;
+        }
+    };
+
+    // Pop-up du bouton X : demande confirmation pour revenir au dernier enregistrement (OK)
+    class ConfirmRevertPopup : public CCLayer {
     protected:
         std::function<void()> m_onYes;
 
@@ -339,36 +502,41 @@ namespace {
             this->setTouchMode(kCCTouchesOneByOne);
 
             auto panel = CCScale9Sprite::create("GJ_square01.png");
-            panel->setContentSize({210.f, 102.f});
+            panel->setContentSize({260.f, 118.f});
             panel->setAnchorPoint({0.5f, 0.5f});
             panel->setPosition({winSize.width * 0.5f, winSize.height * 0.5f});
             this->addChild(panel, 1);
 
-            auto title = CCLabelBMFont::create("Are you sure to reset?", "bigFont.fnt");
-            title->setScale(0.34f);
-            title->setPosition({winSize.width * 0.5f, winSize.height * 0.5f + 22.f});
-            this->addChild(title, 2);
+            auto line1 = CCLabelBMFont::create("Etes vous sur de vouloir reset les modification,", "bigFont.fnt");
+            line1->setScale(0.24f);
+            line1->setPosition({winSize.width * 0.5f, winSize.height * 0.5f + 32.f});
+            this->addChild(line1, 2);
+
+            auto line2 = CCLabelBMFont::create("Cela va remettre la meme taille et la meme position qu'a la configuration actuel", "bigFont.fnt");
+            line2->setScale(0.20f);
+            line2->setPosition({winSize.width * 0.5f, winSize.height * 0.5f + 10.f});
+            this->addChild(line2, 2);
 
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
             menu->setTouchPriority(INT_MIN);
             this->addChild(menu, 5);
 
-            auto yesSpr = ButtonSprite::create("Yes", "goldFont.fnt", "GJ_button_01.png", 0.40f);
+            auto yesSpr = ButtonSprite::create("Oui", "goldFont.fnt", "GJ_button_01.png", 0.38f);
             auto yesBtn = CCMenuItemExt::createSpriteExtra(yesSpr, [this](CCObject*) {
                 if (m_onYes) {
                     m_onYes();
                 }
                 this->removeFromParent();
             });
-            yesBtn->setPosition({winSize.width * 0.5f - 42.f, winSize.height * 0.5f - 18.f});
+            yesBtn->setPosition({winSize.width * 0.5f - 46.f, winSize.height * 0.5f - 28.f});
             menu->addChild(yesBtn);
 
-            auto noSpr = ButtonSprite::create("No", "goldFont.fnt", "GJ_button_06.png", 0.40f);
+            auto noSpr = ButtonSprite::create("Non", "goldFont.fnt", "GJ_button_06.png", 0.38f);
             auto noBtn = CCMenuItemExt::createSpriteExtra(noSpr, [this](CCObject*) {
                 this->removeFromParent();
             });
-            noBtn->setPosition({winSize.width * 0.5f + 42.f, winSize.height * 0.5f - 18.f});
+            noBtn->setPosition({winSize.width * 0.5f + 46.f, winSize.height * 0.5f - 28.f});
             menu->addChild(noBtn);
 
             return true;
@@ -433,8 +601,8 @@ namespace {
         }
 
     public:
-        static ConfirmResetPopup* create(std::function<void()> onYes) {
-            auto ret = new ConfirmResetPopup();
+        static ConfirmRevertPopup* create(std::function<void()> onYes) {
+            auto ret = new ConfirmRevertPopup();
             if (ret && ret->init(std::move(onYes))) {
                 ret->autorelease();
                 return ret;
@@ -444,12 +612,15 @@ namespace {
         }
     };
 
-    // Overlay sans voile noir : laisse interagir avec les boutons pause autour,
-    // tout en gardant un z-index eleve pour passer au-dessus des autres elements en cas de superposition
     class ConfigurePositionOverlay : public CCLayer {
     protected:
         GJGameLevel* m_level = nullptr;
         PlacementConfig m_cfg;
+
+        float m_savedX = 0.f;
+        float m_savedY = 0.f;
+        float m_savedScaleX = 1.0f;
+        float m_savedScaleY = 1.0f;
 
         float m_currentX = 0.f;
         float m_currentY = 0.f;
@@ -565,31 +736,54 @@ namespace {
             if (m_menu) {
                 float buttonsY = boxCenter.y + (bh * 0.5f) + 18.f;
                 auto children = m_menu->getChildren();
-                if (children && children->count() >= 2) {
+                if (children && children->count() >= 3) {
                     if (auto b0 = static_cast<CCNode*>(children->objectAtIndex(0))) {
-                        b0->setPosition({boxCenter.x - 22.f, buttonsY});
+                        b0->setPosition({boxCenter.x - 36.f, buttonsY});
                     }
                     if (auto b1 = static_cast<CCNode*>(children->objectAtIndex(1))) {
-                        b1->setPosition({boxCenter.x + 22.f, buttonsY});
+                        b1->setPosition({boxCenter.x, buttonsY});
+                    }
+                    if (auto b2 = static_cast<CCNode*>(children->objectAtIndex(2))) {
+                        b2->setPosition({boxCenter.x + 36.f, buttonsY});
                     }
                 }
             }
         }
 
-        void openConfirmResetPopup() {
-            if (this->getChildByID("confirm-reset-popup"_spr)) return;
-            auto popup = ConfirmResetPopup::create([this]() {
+        // Bouton R : reinitialise position et/ou taille selon les cases cochees (sans toucher au dernier enregistrement tant que OK n'est pas clique)
+        void openResetPopup() {
+            if (this->getChildByID("reset-options-popup"_spr)) return;
+            auto popup = ResetOptionsPopup::create([this](bool resetPos, bool resetSize) {
                 auto ws = CCDirector::sharedDirector()->getWinSize();
-                m_currentX = defaultNativeX(ws);
-                m_currentY = defaultNativeY(ws);
-                m_currentScaleX = 1.0f;
-                m_currentScaleY = 1.0f;
-                saveConfirmedPlacement(m_currentX, m_currentY, m_currentScaleX, m_currentScaleY);
+                if (resetPos) {
+                    m_currentX = defaultNativeX(ws);
+                    m_currentY = defaultNativeY(ws);
+                }
+                if (resetSize) {
+                    m_currentScaleX = 1.0f;
+                    m_currentScaleY = 1.0f;
+                }
                 this->syncPositions();
             });
             if (popup) {
-                popup->setID("confirm-reset-popup"_spr);
-                this->addChild(popup, kModConfirmPopupZOrder);
+                popup->setID("reset-options-popup"_spr);
+                this->addChild(popup, kModPopupZOrder);
+            }
+        }
+
+        // Bouton X : remet la position et la taille au dernier enregistrement (OK) apres confirmation Oui / Non
+        void openConfirmRevertPopup() {
+            if (this->getChildByID("confirm-revert-popup"_spr)) return;
+            auto popup = ConfirmRevertPopup::create([this]() {
+                m_currentX = m_savedX;
+                m_currentY = m_savedY;
+                m_currentScaleX = m_savedScaleX;
+                m_currentScaleY = m_savedScaleY;
+                this->syncPositions();
+            });
+            if (popup) {
+                popup->setID("confirm-revert-popup"_spr);
+                this->addChild(popup, kModPopupZOrder);
             }
         }
 
@@ -597,6 +791,11 @@ namespace {
             if (!CCLayer::init()) return false;
             m_level = level;
             m_cfg = cfg;
+
+            m_savedX = cfg.x;
+            m_savedY = cfg.y;
+            m_savedScaleX = cfg.scaleX;
+            m_savedScaleY = cfg.scaleY;
 
             m_currentX = cfg.x;
             m_currentY = cfg.y;
@@ -632,23 +831,35 @@ namespace {
             CCPoint boxCenter = getBoxCenter();
             float buttonsY = boxCenter.y + (currentBoxHeight() * 0.5f) + 18.f;
 
-            // Bouton OK : valide et applique la position/taille
+            // OK (vert) : confirme et sauvegarde la position et la taille
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 saveConfirmedPlacement(m_currentX, m_currentY, m_currentScaleX, m_currentScaleY);
+                m_savedX = m_currentX;
+                m_savedY = m_currentY;
+                m_savedScaleX = m_currentScaleX;
+                m_savedScaleY = m_currentScaleY;
                 refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
             });
 
-            // Bouton X : demande confirmation "Are you sure to reset?" (Yes / No) sans quitter l'edition
-            auto xSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
-            auto xBtn = CCMenuItemExt::createSpriteExtra(xSpr, [this](CCObject*) {
-                this->openConfirmResetPopup();
+            // R (vert) : ouvre la pop-up de reset (cases position & taille cochees de base + OK / Annuler)
+            auto resetSpr = ButtonSprite::create("R", "goldFont.fnt", "GJ_button_01.png", 0.42f);
+            auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
+                this->openResetPopup();
             });
 
-            okBtn->setPosition({boxCenter.x - 22.f, buttonsY});
-            xBtn->setPosition({boxCenter.x + 22.f, buttonsY});
+            // X (rouge) : ouvre la pop-up de confirmation pour revenir au dernier enregistrement (Oui / Non)
+            auto xSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
+            auto xBtn = CCMenuItemExt::createSpriteExtra(xSpr, [this](CCObject*) {
+                this->openConfirmRevertPopup();
+            });
+
+            okBtn->setPosition({boxCenter.x - 36.f, buttonsY});
+            resetBtn->setPosition({boxCenter.x, buttonsY});
+            xBtn->setPosition({boxCenter.x + 36.f, buttonsY});
 
             m_menu->addChild(okBtn);
+            m_menu->addChild(resetBtn);
             m_menu->addChild(xBtn);
 
             syncPositions();
@@ -669,7 +880,8 @@ namespace {
         }
 
         bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("confirm-reset-popup"_spr)) {
+            if (this->getChildByID("reset-options-popup"_spr) ||
+                this->getChildByID("confirm-revert-popup"_spr)) {
                 return true;
             }
             if (m_menu && m_menu->ccTouchBegan(touch, event)) {
@@ -717,12 +929,12 @@ namespace {
                 return true;
             }
 
-            // Laisse passer le clic vers les autres boutons du menu pause
             return false;
         }
 
         void ccTouchMoved(CCTouch* touch, CCEvent* event) override {
-            if (this->getChildByID("confirm-reset-popup"_spr)) {
+            if (this->getChildByID("reset-options-popup"_spr) ||
+                this->getChildByID("confirm-revert-popup"_spr)) {
                 return;
             }
             if (m_menu) {
@@ -804,7 +1016,6 @@ namespace {
     void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg) {
         if (!pause) return;
 
-        // Nettoie tout doublon eventuel
         while (auto old = pause->getChildByID("compact-level-info"_spr)) {
             old->removeFromParent();
         }
@@ -813,7 +1024,6 @@ namespace {
         }
 
         if (cfg.editModeEnabled) {
-            // En mode configuration, l'overlay porte le bloc preview pour eviter tout doublon lors du deplacement
             if (auto overlay = ConfigurePositionOverlay::create(level, cfg)) {
                 overlay->setID("configure-position-overlay"_spr);
                 pause->addChild(overlay, kModOverlayZOrder);
