@@ -213,8 +213,8 @@ namespace {
             return out;
         }
 
-        int rawDiff = level ? static_cast<int>(level->m_difficulty) : 0;
-        bool isAuto = level && (level->m_autoLevel || rawDiff < 0 || level->m_difficulty == GJDifficulty::Auto);
+        // Auto uniquement si explicitement Auto (m_autoLevel ou GJDifficulty::Auto), jamais sur N/A (0)
+        bool isAuto = level && (level->m_autoLevel || level->m_difficulty == GJDifficulty::Auto);
         if (isAuto) {
             out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
@@ -222,6 +222,7 @@ namespace {
             return out;
         }
 
+        int rawDiff = level ? static_cast<int>(level->m_difficulty) : 0;
         if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
@@ -233,6 +234,7 @@ namespace {
         } else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) {
             out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
+            // N/A -> difficulty_00_btn_001.png
             out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
         }
 
