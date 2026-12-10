@@ -2,7 +2,9 @@ name: Build Geode Mod
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+    branches: ["**"]
   workflow_dispatch:
 
 jobs:
@@ -11,19 +13,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Build Geode Mod
+      - name: Build mod for Android64
+        id: build
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android64
-          android-ndk-version: "27"
-          configure-args: "-DCMAKE_CXX_STANDARD=20 -DFMT_PEDANTIC=OFF"
 
-      - name: Upload .geode artifact
+      - name: Upload built .geode artifact
         uses: actions/upload-artifact@v4
         with:
-          name: geode-mod-android64
-          path: "build/*.geode"
-          if-no-files-found: error
+          name: Auto-Mofen-Android64
+          path: ${{ steps.build.outputs.build-output }}
