@@ -153,8 +153,6 @@ namespace {
         return nullptr;
     }
 
-    // Flamme de rating uniquement s'il y a un rating (Epic / Legendary / Mythic)
-    // Plus grande que la difficulte et placee derriere elle
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
         if (!level) return nullptr;
 
@@ -243,7 +241,6 @@ namespace {
         return firstExistingSprite({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
-    // Flamme derriere la difficulte (z=0), difficulte devant (z=2), meme X et meme Y ({0.f, 0.f})
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
         auto root = CCNode::create();
         root->setID("compact-level-info"_spr);
@@ -504,8 +501,8 @@ namespace {
         CCPoint m_dragOffset = ccp(0.f, 0.f);
         float m_anchorX = 0.f;
         float m_anchorY = 0.f;
-        float m_startHalfW = 34.f;
-        float m_startHalfH = 43.f;
+        float m_startSpanX = 68.f;
+        float m_startSpanY = 86.f;
         float m_startScaleX = 1.0f;
         float m_startScaleY = 1.0f;
 
@@ -758,7 +755,6 @@ namespace {
                     float hw = currentBoxWidth() * 0.5f;
                     float hh = currentBoxHeight() * 0.5f;
 
-                    // Ancre le bord / coin oppose comme dans Paint
                     bool movesLeft = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft);
                     bool movesRight = (m_dragMode == DragMode::HandleTopRight || m_dragMode == DragMode::HandleRight || m_dragMode == DragMode::HandleBottomRight);
                     bool movesTop = (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight);
@@ -772,8 +768,8 @@ namespace {
                     else if (movesBottom) m_anchorY = c.y + hh;
                     else m_anchorY = c.y;
 
-                    m_startHalfW = hw;
-                    m_startHalfH = hh;
+                    m_startSpanX = std::max(14.f, std::fabs(pts[i].x - m_anchorX));
+                    m_startSpanY = std::max(14.f, std::fabs(pts[i].y - m_anchorY));
                     m_startScaleX = m_currentScaleX;
                     m_startScaleY = m_currentScaleY;
                     return true;
@@ -815,8 +811,9 @@ namespace {
             float newCenterY = getBoxCenter().y;
 
             if (affectsX) {
-                float newW = std::clamp(std::fabs(localPos.x - m_anchorX), 24.f, 240.f);
-                m_currentScaleX = std::clamp(m_startScaleX * (newW / std::max(1.f, m_startHalfW)), 0.35f, 3.0f);
+                float curSpanX = std::max(14.f, std::fabs(localPos.x - m_anchorX));
+                float ratioX = curSpanX / std::max(14.f, m_startSpanX);
+                m_currentScaleX = std::clamp(m_startScaleX * ratioX, 0.35f, 3.0f);
                 float realHalfW = currentBoxWidth() * 0.5f;
                 if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleLeft || m_dragMode == DragMode::HandleBottomLeft) {
                     newCenterX = m_anchorX - realHalfW;
@@ -826,8 +823,9 @@ namespace {
             }
 
             if (affectsY) {
-                float newH = std::clamp(std::fabs(localPos.y - m_anchorY), 28.f, 260.f);
-                m_currentScaleY = std::clamp(m_startScaleY * (newH / std::max(1.f, m_startHalfH)), 0.35f, 3.0f);
+                float curSpanY = std::max(14.f, std::fabs(localPos.y - m_anchorY));
+                float ratioY = curSpanY / std::max(14.f, m_startSpanY);
+                m_currentScaleY = std::clamp(m_startScaleY * ratioY, 0.35f, 3.0f);
                 float realHalfH = currentBoxHeight() * 0.5f;
                 if (m_dragMode == DragMode::HandleTopLeft || m_dragMode == DragMode::HandleTop || m_dragMode == DragMode::HandleTopRight) {
                     newCenterY = m_anchorY + realHalfH;
