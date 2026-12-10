@@ -144,8 +144,6 @@ namespace {
         return nullptr;
     }
 
-    // Flamme de rating uniquement s'il y a un rating (Epic / Legendary / Mythic)
-    // Taille compacte pour rester bien sous la difficulte sans cacher le titre
     CCSprite* askFlameIfPresent(GJGameLevel* level) {
         if (!level) return nullptr;
 
@@ -164,7 +162,7 @@ namespace {
         }
 
         if (flame) {
-            flame->setScale(0.42f);
+            flame->setScale(0.38f);
         }
         return flame;
     }
@@ -234,7 +232,6 @@ namespace {
         return firstExistingSprite({"GJ_starsIcon_001.png", "star_small01_001.png"});
     }
 
-    // Construit le bloc centre avec difficulte en haut, flamme en dessous (meme X, taille adaptee), puis etoiles/lunes et mode
     CCNode* buildCompactInfoBlock(GJGameLevel* level, PlacementConfig const& cfg) {
         auto root = CCNode::create();
         root->setID("compact-level-info"_spr);
@@ -258,10 +255,10 @@ namespace {
                 diffHeight = scaledH;
             }
         }
-        yCursor -= (diffHeight * 0.5f) + 5.f;
+        yCursor -= (diffHeight * 0.5f) + 6.f;
 
         if (choice.flameNode) {
-            float flameH = 14.f;
+            float flameH = 12.f;
             auto fSz = choice.flameNode->getContentSize();
             float scaledFlameH = fSz.height * choice.flameNode->getScaleY();
             if (scaledFlameH > 1.f) {
@@ -344,7 +341,6 @@ namespace {
             menu->setTouchPriority(INT_MIN);
             this->addChild(menu, 5);
 
-            // Case 1 : Reset la position
             m_posToggle = CCMenuItemToggler::createWithStandardSprites(
                 this,
                 menu_selector(ResetOptionsPopup::onTogglePos),
@@ -360,7 +356,6 @@ namespace {
             posLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f + 16.f});
             this->addChild(posLbl, 2);
 
-            // Case 2 : Reset la taille
             m_sizeToggle = CCMenuItemToggler::createWithStandardSprites(
                 this,
                 menu_selector(ResetOptionsPopup::onToggleSize),
@@ -376,7 +371,6 @@ namespace {
             sizeLbl->setPosition({winSize.width * 0.5f - 58.f, winSize.height * 0.5f - 10.f});
             this->addChild(sizeLbl, 2);
 
-            // Bouton OK
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 if (m_onConfirm) {
@@ -387,7 +381,6 @@ namespace {
             okBtn->setPosition({winSize.width * 0.5f - 46.f, winSize.height * 0.5f - 42.f});
             menu->addChild(okBtn);
 
-            // Bouton Annuler
             auto cancelSpr = ButtonSprite::create("Annuler", "goldFont.fnt", "GJ_button_06.png", 0.40f);
             auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
                 this->removeFromParent();
@@ -520,8 +513,6 @@ namespace {
             float hw = currentBoxWidth() * 0.5f;
             float hh = currentBoxHeight() * 0.5f;
 
-            // 0: Top-Left, 1: Top, 2: Top-Right, 3: Right
-            // 4: Bottom-Right, 5: Bottom, 6: Bottom-Left, 7: Left
             outPts[0] = ccp(c.x - hw, c.y + hh);
             outPts[1] = ccp(c.x,      c.y + hh);
             outPts[2] = ccp(c.x + hw, c.y + hh);
@@ -638,7 +629,7 @@ namespace {
             this->setTouchEnabled(true);
             this->setTouchMode(kCCTouchesOneByOne);
 
-            auto title = CCLabelBMFont::create("CONFIGURATION POSITION", "goldFont.fnt");
+            auto title = CCLabelBMFont::create("PAUSE DIFFICULTY", "goldFont.fnt");
             title->setScale(0.45f);
             title->setPosition({winSize.width * 0.5f, winSize.height - 28.f});
             this->addChild(title, 5);
@@ -667,7 +658,6 @@ namespace {
             CCPoint boxCenter = getBoxCenter();
             float buttonsY = boxCenter.y + (currentBoxHeight() * 0.5f) + 18.f;
 
-            // Bouton 1 : OK
             auto okSpr = ButtonSprite::create("OK", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto okBtn = CCMenuItemExt::createSpriteExtra(okSpr, [this](CCObject*) {
                 saveConfirmedPlacement(m_currentX, m_currentY, m_currentScale);
@@ -675,13 +665,11 @@ namespace {
                 this->removeFromParent();
             });
 
-            // Bouton 2 : Reset (ouvre le menu avec 2 cases a cocher + OK / Annuler)
             auto resetSpr = ButtonSprite::create("R", "goldFont.fnt", "GJ_button_01.png", 0.42f);
             auto resetBtn = CCMenuItemExt::createSpriteExtra(resetSpr, [this](CCObject*) {
                 this->openResetPopup();
             });
 
-            // Bouton 3 : Annuler
             auto cancelSpr = ButtonSprite::create("X", "goldFont.fnt", "GJ_button_06.png", 0.42f);
             auto cancelBtn = CCMenuItemExt::createSpriteExtra(cancelSpr, [this](CCObject*) {
                 m_currentX = m_confirmedX;
@@ -725,7 +713,6 @@ namespace {
 
             CCPoint localPos = this->convertToNodeSpace(touch->getLocation());
 
-            // Verifier d'abord les 8 poignees (avec une petite tolerance tactile)
             CCPoint pts[8];
             getHandlePositions(pts);
             float hitRadius = 11.f;
@@ -742,7 +729,6 @@ namespace {
                 }
             }
 
-            // Sinon verifier le rectangle gris pour deplacer
             if (m_box && m_box->boundingBox().containsPoint(localPos)) {
                 m_dragMode = DragMode::MoveBox;
                 CCPoint boxCenter = getBoxCenter();
@@ -837,14 +823,6 @@ $execute {
     auto refreshCurrentPause = []() {
         refreshPauseWidget(getActivePauseLayer(), resolveCurrentLevel(), getPlacementConfig());
     };
-
-    listenForSettingChanges<bool>("configurer-position", [refreshCurrentPause](bool) {
-        refreshCurrentPause();
-    });
-
-    listenForSettingChanges<bool>("mode-edition", [refreshCurrentPause](bool) {
-        refreshCurrentPause();
-    });
 
     listenForSettingChanges<bool>("afficher-etoiles-lunes", [refreshCurrentPause](bool) {
         refreshCurrentPause();
