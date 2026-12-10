@@ -38,6 +38,8 @@ namespace {
         HandleLeft
     };
 
+    void refreshPauseWidget(PauseLayer* pause, GJGameLevel* level, PlacementConfig const& cfg);
+
     float defaultNativeX(CCSize const& winSize) {
         return winSize.width - 36.f;
     }
@@ -339,7 +341,7 @@ namespace {
 
             auto menu = CCMenu::create();
             menu->setPosition({0.f, 0.f});
-            menu->setTouchPriority(INT_MIN - 2);
+            menu->setTouchPriority(INT_MIN);
             this->addChild(menu, 5);
 
             // Case 1 : Reset la position
@@ -407,7 +409,7 @@ namespace {
         void registerWithTouchDispatcher() override {
             CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
                 this,
-                INT_MIN - 1,
+                INT_MIN + 1,
                 true
             );
         }
@@ -659,7 +661,7 @@ namespace {
 
             m_menu = CCMenu::create();
             m_menu->setPosition({0.f, 0.f});
-            m_menu->setTouchPriority(INT_MIN);
+            m_menu->setTouchPriority(INT_MIN + 1);
             this->addChild(m_menu, 10);
 
             CCPoint boxCenter = getBoxCenter();
@@ -703,7 +705,7 @@ namespace {
         void registerWithTouchDispatcher() override {
             CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(
                 this,
-                INT_MIN + 1,
+                INT_MIN + 2,
                 true
             );
         }
