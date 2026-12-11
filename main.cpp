@@ -226,18 +226,28 @@ namespace {
             return out;
         }
 
-        if (avgDiff == 1) {
+        // Si getAverageDifficulty() renvoie 0 sur un niveau officiel RobTop avec des etoiles/lunes, on se base sur m_stars
+        int diff = avgDiff;
+        if (diff <= 0 && level->m_stars > 0) {
+            int s = static_cast<int>(level->m_stars);
+            if (s <= 2) diff = 1;
+            else if (s == 3) diff = 2;
+            else if (s <= 5) diff = 3;
+            else if (s <= 7) diff = 4;
+            else diff = 5;
+        }
+
+        if (diff == 1) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == 2) {
+        } else if (diff == 2) {
             out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == 3) {
+        } else if (diff == 3) {
             out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == 4) {
+        } else if (diff == 4) {
             out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == 5) {
+        } else if (diff == 5) {
             out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
-            // N/A (-1) -> difficulty_00_btn_001.png
             out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
         }
 
