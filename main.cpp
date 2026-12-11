@@ -193,7 +193,7 @@ namespace {
         }
 
         if (isDemon) {
-            int sub = level ? level->m_demonDifficulty : -1;
+            int sub = level ? level->m_demonDifficulty : 0;
             if (sub == 3) {
                 out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else if (sub == 4) {
@@ -213,15 +213,6 @@ namespace {
             return out;
         }
 
-        int rawDiff = level ? static_cast<int>(level->m_difficulty) : -1;
-        if (rawDiff == -1) {
-            // N/A (-1) -> difficulty_00_btn_001.png
-            out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
-            if (!out.iconNode) out.iconNode = CCNode::create();
-            out.iconNode->setScale(0.62f);
-            return out;
-        }
-
         // Auto uniquement si explicitement Auto (m_autoLevel), jamais sur N/A (-1)
         bool isAuto = level && level->m_autoLevel;
         if (isAuto) {
@@ -231,6 +222,7 @@ namespace {
             return out;
         }
 
+        int rawDiff = level ? static_cast<int>(level->m_difficulty) : -1;
         if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
         } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
