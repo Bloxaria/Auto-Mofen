@@ -194,11 +194,9 @@ namespace {
             return out;
         }
 
-        // Utilise getAverageDifficulty() (gere a la fois les niveaux officiels RobTop et les niveaux en ligne comme Retray)
-        GJDifficulty avgDiff = level->getAverageDifficulty();
-        int rawDiff = static_cast<int>(avgDiff);
+        int avgDiff = level->getAverageDifficulty();
 
-        bool isDemon = (level->m_demon > 0) || (avgDiff == GJDifficulty::Demon) || (rawDiff >= 6);
+        bool isDemon = (level->m_demon > 0) || (avgDiff >= 6);
         if (isDemon) {
             int sub = level->m_demonDifficulty;
             if (sub == 3) {
@@ -220,7 +218,7 @@ namespace {
             return out;
         }
 
-        bool isAuto = level->m_autoLevel || (avgDiff == GJDifficulty::Auto);
+        bool isAuto = level->m_autoLevel;
         if (isAuto) {
             out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
@@ -228,15 +226,15 @@ namespace {
             return out;
         }
 
-        if (avgDiff == GJDifficulty::Easy || rawDiff == 1) {
+        if (avgDiff == 1) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == GJDifficulty::Normal || rawDiff == 2) {
+        } else if (avgDiff == 2) {
             out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == GJDifficulty::Hard || rawDiff == 3) {
+        } else if (avgDiff == 3) {
             out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == GJDifficulty::Harder || rawDiff == 4) {
+        } else if (avgDiff == 4) {
             out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (avgDiff == GJDifficulty::Insane || rawDiff == 5) {
+        } else if (avgDiff == 5) {
             out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
             // N/A (-1) -> difficulty_00_btn_001.png
