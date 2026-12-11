@@ -187,13 +187,20 @@ namespace {
         DifficultyChoice out;
         out.flameNode = askFlameIfPresent(level);
 
-        bool isDemon = false;
-        if (level) {
-            isDemon = (level->m_demon > 0) || (static_cast<int>(level->m_difficulty) >= 6);
+        if (!level) {
+            out.iconNode = firstExistingSprite({"difficulty_00_btn_001.png"});
+            if (!out.iconNode) out.iconNode = CCNode::create();
+            out.iconNode->setScale(0.62f);
+            return out;
         }
 
+        // Utilise getAverageDifficulty() (gere a la fois les niveaux officiels RobTop et les niveaux en ligne comme Retray)
+        GJDifficulty avgDiff = level->getAverageDifficulty();
+        int rawDiff = static_cast<int>(avgDiff);
+
+        bool isDemon = (level->m_demon > 0) || (avgDiff == GJDifficulty::Demon) || (rawDiff >= 6);
         if (isDemon) {
-            int sub = level ? level->m_demonDifficulty : 0;
+            int sub = level->m_demonDifficulty;
             if (sub == 3) {
                 out.iconNode = firstExistingSprite({"difficulty_07_btn2_001.png", "difficulty_06_btn_001.png", "difficulty_00_btn_001.png"});
             } else if (sub == 4) {
@@ -213,8 +220,7 @@ namespace {
             return out;
         }
 
-        // Auto uniquement si explicitement Auto (m_autoLevel), jamais sur N/A (-1)
-        bool isAuto = level && level->m_autoLevel;
+        bool isAuto = level->m_autoLevel || (avgDiff == GJDifficulty::Auto);
         if (isAuto) {
             out.iconNode = firstExistingSprite({"difficulty_auto_btn_001.png", "difficulty_00_btn_001.png"});
             if (!out.iconNode) out.iconNode = CCNode::create();
@@ -222,16 +228,15 @@ namespace {
             return out;
         }
 
-        int rawDiff = level ? static_cast<int>(level->m_difficulty) : -1;
-        if (rawDiff == 1 || (level && level->m_difficulty == GJDifficulty::Easy)) {
+        if (avgDiff == GJDifficulty::Easy || rawDiff == 1) {
             out.iconNode = firstExistingSprite({"difficulty_01_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 2 || (level && level->m_difficulty == GJDifficulty::Normal)) {
+        } else if (avgDiff == GJDifficulty::Normal || rawDiff == 2) {
             out.iconNode = firstExistingSprite({"difficulty_02_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 3 || (level && level->m_difficulty == GJDifficulty::Hard)) {
+        } else if (avgDiff == GJDifficulty::Hard || rawDiff == 3) {
             out.iconNode = firstExistingSprite({"difficulty_03_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 4 || (level && level->m_difficulty == GJDifficulty::Harder)) {
+        } else if (avgDiff == GJDifficulty::Harder || rawDiff == 4) {
             out.iconNode = firstExistingSprite({"difficulty_04_btn_001.png", "difficulty_00_btn_001.png"});
-        } else if (rawDiff == 5 || (level && level->m_difficulty == GJDifficulty::Insane)) {
+        } else if (avgDiff == GJDifficulty::Insane || rawDiff == 5) {
             out.iconNode = firstExistingSprite({"difficulty_05_btn_001.png", "difficulty_00_btn_001.png"});
         } else {
             // N/A (-1) -> difficulty_00_btn_001.png
